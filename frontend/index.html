@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prana AI — Mountain Emergency Grid</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      onerror="window.__noLeaflet=true">
+<style>
+  :root{
+    --bg:#0b1220; --card:#121a2b; --card2:#182238; --line:#26324d;
+    --txt:#e8edf7; --mut:#8fa0bd; --red:#e5484d; --green:#30a46c; --amber:#ffb224;
+    --blue:#4f8ff7; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+  /* R-09 safety banner */
+  #safety{position:sticky;top:0;z-index:1200;background:var(--red);color:#fff;
+          text-align:center;font-weight:600;font-size:.82rem;padding:7px 12px}
+  header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+         padding:12px 18px;border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{font-size:1.15rem;margin:0}
+  header h1 span{color:var(--red)}
+  nav{display:flex;flex-wrap:wrap;gap:8px}
+  .tabbtn,.btn{background:var(--card2);color:var(--txt);border:1px solid var(--line);
+       border-radius:9px;padding:8px 14px;cursor:pointer;font-size:.88rem;font-weight:600}
+  .tabbtn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+  .btn.green{background:var(--green);border-color:var(--green);color:#fff}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  main{max-width:1100px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+        padding:16px;margin-bottom:14px}
+  .card h3{margin:0 0 10px;font-size:1rem}
+  label{display:block;font-size:.78rem;color:var(--mut);margin:8px 0 4px}
+  input,select,textarea{width:100%;background:#0d1526;color:var(--txt);
+        border:1px solid var(--line);border-radius:9px;padding:9px;font-size:.92rem}
+  textarea{min-height:84px;resize:vertical}
+  .row{display:flex;flex-wrap:wrap;gap:10px}
+  .row>div{flex:1;min-width:120px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  .chip{background:var(--card2);border:1px solid var(--line);border-radius:99px;
+        padding:3px 10px;font-size:.76rem;color:var(--mut)}
+  .badge{display:inline-block;border-radius:9px;padding:4px 12px;font-weight:800;color:#fff}
+  .esi1,.esi2{background:var(--red)} .esi3{background:var(--amber);color:#231a00}
+  .esi4,.esi5{background:var(--green)}
+  .method{font-size:.72rem;color:var(--mut);border:1px dashed var(--line);
+          border-radius:7px;padding:2px 8px;margin-left:8px}
+  .advice{background:#1a2440;border-left:4px solid var(--blue);padding:10px 12px;
+          border-radius:8px;margin-top:10px;font-size:.9rem}
+  #map{height:360px;border-radius:var(--radius);border:1px solid var(--line);margin-bottom:12px}
+  .hosp{background:var(--card2);border:1px solid var(--line);border-radius:12px;
+        padding:12px;margin-bottom:10px}
+  .hosp.rank1{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+  .hosp .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .score{font-size:1.5rem;font-weight:800;color:var(--green)}
+  .bars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .bar label{margin:0 0 2px;font-size:.68rem}
+  .bar .track{height:8px;background:#0d1526;border-radius:99px;overflow:hidden}
+  .bar .fill{height:100%;background:var(--blue);border-radius:99px}
+  .warn{color:var(--amber);font-size:.78rem;margin-top:6px}
+  .excl{color:var(--mut);font-size:.82rem}
+  .token{border:2px dashed var(--green);border-radius:12px;padding:14px;text-align:center;
+         background:#10231b;font-size:1.05rem;font-weight:700;letter-spacing:1px}
+  .lockcard{background:#2a1216;border:1px solid var(--red);border-radius:12px;padding:12px}
+  .countdown{font-size:1.9rem;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums}
+  /* dashboard */
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#666;
+       margin-right:6px;vertical-align:middle}
+  .dot.ok{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.err{background:var(--red)}
+  .dot.wait{background:var(--amber)}
+  .gauge{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center}
+  .gauge div{background:var(--card2);border-radius:10px;padding:10px 4px}
+  .gauge b{display:block;font-size:1.3rem}
+  .gauge span{font-size:.68rem;color:var(--mut)}
+  .sos{background:linear-gradient(180deg,#2a1216,#1a0f14);border:2px solid var(--red);
+       border-radius:12px;padding:12px;margin-bottom:10px;animation:pulse 1.2s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}
+                   50%{box-shadow:0 0 0 8px rgba(229,72,77,0)}}
+  .sos .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+  details summary{cursor:pointer;color:var(--blue);font-size:.85rem}
+  details pre{background:#0d1526;padding:10px;border-radius:8px;overflow:auto;
+              font-size:.72rem;max-height:240px}
+  /* modals & toasts */
+  .overlay{position:fixed;inset:0;background:rgba(4,8,16,.72);display:none;
+           align-items:center;justify-content:center;z-index:1500;padding:14px}
+  .overlay.open{display:flex}
+  .modal{background:var(--card);border:1px solid var(--line);border-radius:16px;
+         max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:18px}
+  .modal h3{margin-top:0}
+  video,#annotated{width:100%;border-radius:10px;background:#000}
+  #toasts{position:fixed;bottom:16px;right:16px;z-index:2000;display:flex;
+          flex-direction:column;gap:8px;max-width:340px}
+  .toast{background:#1c2740;border-left:4px solid var(--blue);border-radius:9px;
+         padding:10px 14px;font-size:.85rem;box-shadow:0 6px 18px rgba(0,0,0,.4);
+         animation:fadein .2s ease-out}
+  .toast.err{border-left-color:var(--red)} .toast.ok{border-left-color:var(--green)}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+  .bubble{background:#12391f;border-radius:16px 16px 4px 16px;padding:10px 14px;
+          font-family:monospace;font-size:.9rem;max-width:fit-content}
+  footer{color:var(--mut);text-align:center;font-size:.72rem;padding:18px;
+         border-top:1px solid var(--line);margin-top:20px}
+  .hidden{display:none!important}
+  @media (max-width:480px){
+    .bars{grid-template-columns:repeat(2,1fr)}
+    .gauge{grid-template-columns:repeat(3,1fr)}
+    header h1{font-size:1rem}
+  }
+</style>
+</head>
+<body>
+<div id="safety">⚠️ Prototype decision-support tool. In a real emergency call 112 / 108.</div>
+<header>
+  <h1>🫁 Prana<span>AI</span> — Mountain Emergency Grid</h1>
+  <nav>
+    <button class="tabbtn active" data-tab="patient" id="tabPatientBtn">Patient</button>
+    <button class="tabbtn" data-tab="dash">Hospital ER Dashboard</button>
+    <button class="btn ghost" id="openWebcam">📷 Webcam / Vision</button>
+    <button class="btn ghost" id="openSms">📶 SMS / USSD</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============================== PATIENT ============================== -->
+  <section id="tab-patient">
+    <div class="card">
+      <h3>Describe the emergency</h3>
+      <div class="row">
+        <div>
+          <label>Language</label>
+          <select id="lang">
+            <option value="en-IN">English (en-IN)</option>
+            <option value="hi-IN">हिन्दी (hi-IN)</option>
+          </select>
+        </div>
+        <div style="flex:0;display:flex;align-items:flex-end">
+          <button class="btn" id="micBtn" type="button">🎤 Speak</button>
+        </div>
+      </div>
+      <label>Symptoms (type in English / हिन्दी / Hinglish — Dogri via typed text)</label>
+      <textarea id="symText" placeholder="e.g. papa ko seene mein dard hai aur paseena aa raha hai"></textarea>
+      <div class="row">
+        <div><label>Age</label><input id="age" type="number" min="0" max="120"></div>
+        <div><label>SpO₂ (%)</label><input id="spo2" type="number" min="50" max="100"></div>
+        <div><label>ABHA ID
+          <button class="btn ghost" id="demoAbha" type="button" style="padding:1px 8px;font-size:.68rem">use demo</button>
+        </label><input id="abha" placeholder="91-1234-5678-9012"></div>
+      </div>
+      <p id="micNote" class="excl hidden">Voice input is not supported in this browser — please type.</p>
+      <div style="margin-top:12px">
+        <button class="btn primary" id="triageBtn">🚑 Triage</button>
+      </div>
+    </div>
+
+    <div id="triageResult" class="card hidden"></div>
+
+    <div id="routeSection" class="hidden">
+      <div id="map"></div>
+      <div id="hospitalList"></div>
+      <div id="excludedList"></div>
+      <div id="dispatchSection"></div>
+      <div id="greenSection"></div>
+    </div>
+  </section>
+
+  <!-- ============================== DASHBOARD ============================== -->
+  <section id="tab-dash" class="hidden">
+    <div class="card">
+      <h3><span class="dot" id="wsDot"></span>Hospital ER Command Dashboard</h3>
+      <div class="row">
+        <div><label>Hospital</label><select id="dashHosp"></select></div>
+        <div style="flex:0;display:flex;align-items:flex-end">
+          <button class="btn" id="wsConnect">Connect</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>ICU beds</h3>
+      <div class="gauge" id="bedGauge">
+        <div><b>–</b><span>Total</span></div><div><b>–</b><span>Occupied</span></div>
+        <div><b>–</b><span>Held</span></div><div><b>–</b><span>Free</span></div>
+        <div><b>–</b><span>Predicted 60m</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Waiting room (vision)</h3>
+      <div class="row" id="crowdRow">
+        <div><b id="crowdCount" style="font-size:1.4rem">–</b><span class="excl"> people</span></div>
+        <div><b id="crowdWait" style="font-size:1.4rem">–</b><span class="excl"> min ER wait</span></div>
+        <div><span class="chip" id="crowdMethod">method: –</span></div>
+      </div>
+    </div>
+    <div id="sosList"></div>
+    <div class="card"><h3>Active bed locks</h3><div id="lockList"><p class="excl">No active locks.</p></div></div>
+  </section>
+</main>
+
+<!-- ============================== WEBCAM MODAL ============================== -->
+<div class="overlay" id="webcamModal">
+  <div class="modal">
+    <h3>📷 ER crowd counting (browser-side capture — R-03)</h3>
+    <label>Hospital</label>
+    <select id="visionHosp"></select>
+    <video id="cam" autoplay playsinline muted style="margin-top:10px"></video>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="camStart">Start camera</button>
+      <button class="btn primary" id="camCapture">Capture &amp; count</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" id="upBtn">Upload image</button>
+      <button class="btn" id="sampleBtn">Use sample image</button>
+      <input type="file" id="upInput" accept="image/*" class="hidden">
+    </div>
+    <p class="excl">Camera works on localhost/HTTPS only — on LAN use upload or the sample image.</p>
+    <div id="visionResult" class="hidden" style="margin-top:10px"></div>
+    <div style="text-align:right;margin-top:8px"><button class="btn ghost" data-close>Close</button></div>
+  </div>
+</div>
+
+<!-- ============================== SMS MODAL ============================== -->
+<div class="overlay" id="smsModal">
+  <div class="modal">
+    <h3>📶 Offline SMS / USSD packet simulator</h3>
+    <label>Packet</label>
+    <textarea id="smsPacket">PRANA#SOS#LAT:32.99#LON:74.94#SYM:CHEST_PAIN#AGE:58</textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="smsSend">Send</button>
+      <button class="btn ghost" data-close>Close</button>
+    </div>
+    <div id="smsResult" class="hidden" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<footer>
+  Prototype for the SMVDU IEEE/BPA AI-ML Ideathon — decision-support demo, NOT a medical device.<br>
+  Hospital capacity, equipment and ABHA records are <b>synthetic demo data</b>; coordinates are approximate.
+  Backend: <span id="apiBase"></span>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        onerror="window.__noLeaflet=true"></script>
+<script>
+"use strict";
+/* §6.4 — dynamic API base so LAN devices work */
+const API = `${location.protocol}//${location.hostname}:8000`;
+const WS_BASE = `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8000`;
+document.getElementById("apiBase").textContent = API;
+const KATRA = [32.9910, 74.9320];
+const $ = s => document.querySelector(s);
+
+/* ---------------- infra: toasts + timeouted fetch (§10.4) ---------------- */
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind; el.textContent = msg;
+  $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
+async function fetchJSON(url, opts = {}, timeout = 10000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(url, { ...opts, signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+      err.payload = data; err.status = res.status; throw err;
+    }
+    return data;
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("Request timed out (10 s)");
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/* ---------------- tabs & modals ---------------- */
+document.querySelectorAll(".tabbtn").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabbtn").forEach(x => x.classList.toggle("active", x === b));
+  $("#tab-patient").classList.toggle("hidden", b.dataset.tab !== "patient");
+  $("#tab-dash").classList.toggle("hidden", b.dataset.tab !== "dash");
+}));
+function openModal(id) { $(id).classList.add("open"); }
+document.querySelectorAll("[data-close]").forEach(b =>
+  b.addEventListener("click", () => b.closest(".overlay").classList.remove("open")));
+$("#openWebcam").addEventListener("click", () => openModal("#webcamModal"));
+$("#openSms").addEventListener("click", () => openModal("#smsModal"));
+
+/* ---------------- voice input (Web Speech API) ---------------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null;
+if (!SR) { $("#micBtn").classList.add("hidden"); $("#micNote").classList.remove("hidden"); }
+else {
+  recog = new SR(); recog.interimResults = false; recog.continuous = false;
+  $("#micBtn").addEventListener("click", () => {
+    recog.lang = $("#lang").value;
+    try { recog.start(); toast("Listening…", "ok"); } catch { /* already started */ }
+  });
+  recog.onresult = e => { $("#symText").value = e.results[0][0].transcript; };
+  recog.onerror = () => toast("Voice recognition failed — please type.", "err");
+}
+
+/* ---------------- patient flow ---------------- */
+$("#demoAbha").addEventListener("click", () => { $("#abha").value = "91-1234-5678-9012"; });
+
+let triageResult = null, lastRoute = null, userPos = null;
+
+$("#triageBtn").addEventListener("click", async () => {
+  const text = $("#symText").value.trim();
+  if (!text) { toast("Describe the symptoms first.", "err"); return; }
+  const body = { text, language_hint: $("#lang").value };
+  if ($("#age").value) body.age = +$("#age").value;
+  if ($("#spo2").value) body.vitals = { spo2: +$("#spo2").value };
+  if ($("#abha").value) body.abha_id = $("#abha").value.trim();
+  $("#triageBtn").disabled = true;
+  try {
+    triageResult = await fetchJSON(`${API}/api/triage`, { method: "POST", body: JSON.stringify(body) });
+    renderTriage(triageResult);
+    await doRoute();
+  } catch (e) { toast("Triage failed: " + e.message, "err"); }
+  finally { $("#triageBtn").disabled = false; }
+});
+
+function renderTriage(t) {
+  const esi = t.esi_level;
+  $("#triageResult").classList.remove("hidden");
+  $("#triageResult").innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="badge esi${esi}">ESI ${esi}</span>
+      <b>${t.category}</b>
+      <span class="chip">mode: <b>${t.mode}</b></span>
+      <span class="method">method: ${t.method} · ${t.latency_ms} ms</span>
+    </div>
+    <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${s}</span>`).join("")
+      || '<span class="chip">no keyword match</span>'}</div>
+    ${t.escalation_reasons?.length ? `<div class="chips">${t.escalation_reasons.map(r => `<span class="chip" style="border-color:var(--amber)">⚠ ${r}</span>`).join("")}</div>` : ""}
+    <div class="advice">🩺 ${t.advice}</div>`;
+  $("#triageResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function getUserPos() {
+  if (userPos) return Promise.resolve(userPos);
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(KATRA);
+    navigator.geolocation.getCurrentPosition(
+      p => resolve(userPos = [p.coords.latitude, p.coords.longitude]),
+      () => { toast("Geolocation denied — using Katra as origin."); resolve(userPos = KATRA); },
+      { timeout: 5000 });
+  });
+}
+
+async function doRoute() {
+  const [lat, lon] = await getUserPos();
+  const r = await fetchJSON(`${API}/api/route`, { method: "POST", body: JSON.stringify({
+    lat, lon, mode: triageResult.mode, esi_level: triageResult.esi_level,
+    required_infrastructure: triageResult.required_infrastructure, max_results: 3 }) });
+  lastRoute = r;
+  $("#routeSection").classList.remove("hidden");
+  renderMap(r, [lat, lon]);
+  renderHospitalList(r, [lat, lon]);
+}
+
+/* ---- map with R-18 SVG fallback ---- */
+let map = null, markers = null, tileFailures = 0;
+function ensureMap() {
+  if (map || window.__noLeaflet || typeof L === "undefined") return map;
+  map = L.map("map").setView(KATRA, 11);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { attribution: "© OpenStreetMap", maxZoom: 18 }).on("tileerror", () => {
+      if (++tileFailures > 3) { window.__noLeaflet = true; renderSvgGrid(); }
+    }).addTo(map);
+  markers = L.layerGroup().addTo(map);
+  return map;
+}
+function renderMap(r, pos) {
+  if (!ensureMap()) { renderSvgGrid(); return; }
+  markers.clearLayers();
+  L.circleMarker(pos, { radius: 8, color: "#fff", fillColor: "#4f8ff7", fillOpacity: 1 })
+    .bindPopup("Patient origin").addTo(markers);
+  (r.recommendations || []).forEach(rec => {
+    const best = rec.rank === 1;
+    L.circleMarker([rec.route_polyline[1][0], rec.route_polyline[1][1]],
+      { radius: best ? 10 : 7, color: best ? "#30a46c" : "#4f8ff7", fillOpacity: .9 })
+      .bindPopup(`<b>#${rec.rank} ${rec.name}</b><br>score ${rec.survival_score} · ${rec.travel_time_min} min`)
+      .addTo(markers);
+    if (best) L.polyline(rec.route_polyline, { color: "#30a46c", weight: 3, dashArray: "6 8" }).addTo(markers);
+  });
+  (r.excluded || []).forEach(x => {
+    const h = (window.__hospitalIndex || {})[x.hospital_id];
+    if (h) L.circleMarker([h.lat, h.lon], { radius: 6, color: "#555", fillOpacity: .6 })
+      .bindPopup(`<s>${x.name}</s><br>${x.reason}`).addTo(markers);
+  });
+  map.setView(pos, 11);
+}
+async function renderSvgGrid() {
+  $("#map").innerHTML = (lastRoute?.recommendations || []).map(rec => `
+    <div class="hosp ${rec.rank === 1 ? "rank1" : ""}" style="margin:8px">
+      <div class="top"><b>#${rec.rank} ${rec.name}</b><span class="score">${rec.survival_score}</span></div>
+      <p class="excl">${rec.distance_km} km · ${rec.travel_time_min} min — map offline, straight-line view</p>
+    </div>`).join("") || "<p class='excl' style='padding:12px'>Map unavailable.</p>";
+}
+
+function bar(label, v) {
+  return `<div class="bar"><label>${label}</label>
+    <div class="track"><div class="fill" style="width:${Math.round(Math.max(0, Math.min(1, v)) * 100)}%"></div></div></div>`;
+}
+
+async function renderHospitalList(r, pos) {
+  window.__hospitalIndex = {};
+  try {
+    const hs = await fetchJSON(`${API}/api/hospitals`);
+    hs.forEach(h => window.__hospitalIndex[h.hospital_id] = h);
+    const dashSel = $("#dashHosp"), visSel = $("#visionHosp");
+    if (!dashSel.options.length) {
+      hs.filter(h => h.type === "TERTIARY" || h.type === "DISTRICT")
+        .forEach(h => dashSel.add(new Option(h.name, h.hospital_id)));
+      hs.forEach(h => visSel.add(new Option(h.name, h.hospital_id)));
+    }
+  } catch { /* list still renders without extra metadata */ }
+
+  $("#hospitalList").innerHTML = (r.recommendations || []).map(rec => `
+    <div class="hosp ${rec.rank === 1 ? "rank1" : ""}">
+      <div class="top">
+        <div><b>#${rec.rank} ${rec.name}</b> <span class="chip">${rec.type}</span></div>
+        <div class="score">${rec.survival_score}<span style="font-size:.7rem;color:var(--mut)"> /100</span></div>
+      </div>
+      <p class="excl" style="margin:6px 0">${rec.distance_km} km · ${rec.travel_time_min} min by ambulance ·
+         ${rec.predicted_free_icu_60m ?? "–"} ICU beds in 60 min · ER wait ${rec.er_wait_min} min ·
+         equipment ${(rec.equipment_readiness * 100).toFixed(0)}%</p>
+      <div class="bars">
+        ${bar("Travel", rec.score_breakdown.travel)}
+        ${bar("Beds", rec.score_breakdown.beds ?? rec.score_breakdown.queue ?? 0)}
+        ${bar("Equipment", rec.score_breakdown.equipment)}
+        ${bar(rec.mode_hint = "ER Wait", rec.score_breakdown.er_wait ?? rec.score_breakdown.queue ?? 0)}
+      </div>
+      ${(rec.warnings || []).map(w => `<div class="warn">⚠ ${w}</div>`).join("")}
+      ${rec.rank === 1 && r.mode === "RED" ? `<div style="margin-top:10px"><button class="btn primary" onclick="dispatchSOS()">🚨 Dispatch SOS &amp; lock bed</button></div>` : ""}
+      ${rec.rank === 1 && r.mode === "GREEN" ? `<div style="margin-top:10px"><button class="btn green" onclick="bookOPD()">🎟 Book token</button></div>` : ""}
+    </div>`).join("");
+  $("#excludedList").innerHTML = (r.excluded || []).length
+    ? `<div class="card"><h3>Excluded by hard filters</h3><div class="chips">${
+        r.excluded.map(x => `<span class="chip">🚫 ${x.name} — ${x.reason}</span>`).join("")}</div></div>`
+    : "";
+  if (r.mode === "GREEN") { $("#dispatchSection").innerHTML = ""; }
+}
+
+/* ---- RED dispatch + countdown (§10.1) ---- */
+window.dispatchSOS = async function () {
+  const rec = lastRoute.recommendations[0];
+  const body = {
+    hospital_id: rec.hospital_id,
+    patient: { name: "Demo Patient", age: $("#age").value ? +$("#age").value : null,
+               sex: "M", abha_id: $("#abha").value || null },
+    triage: { esi_level: triageResult.esi_level, category: triageResult.category,
+              matched_symptoms: triageResult.matched_symptoms,
+              required_infrastructure: triageResult.required_infrastructure },
+    origin: { lat: (await getUserPos())[0], lon: (await getUserPos())[1] },
+    eta_min: Math.round(rec.travel_time_min),
+  };
+  try {
+    const d = await fetchJSON(`${API}/api/sos/dispatch`, { method: "POST", body: JSON.stringify(body) });
+    $("#dispatchSection").innerHTML = `
+      <div class="lockcard card">
+        <h3>🚨 Bed locked at ${rec.name}</h3>
+        <p class="excl">lock ${d.lock_id} · status ${d.status} · SOS pushed to ${d.sos_delivered_to_dashboards} dashboard(s)</p>
+        <div class="countdown" id="lockCd">15:00</div>
+        <p class="excl">Bed held for you. Head to the hospital now — call 108 if the patient worsens.</p>
+      </div>`;
+    startCountdown("lockCd", d.expires_at);
+    toast("SOS dispatched — bed locked for 15 minutes.", "ok");
+  } catch (e) {
+    toast("Dispatch failed: " + e.message, "err");
+    const alts = e.payload?.error?.details?.alternatives;
+    if (alts?.length) $("#dispatchSection").innerHTML =
+      `<div class="lockcard card"><h3>No bed available there.</h3>
+       <p class="excl">Alternatives from your last route: <b>${alts.join(", ")}</b></p></div>`;
+  }
+};
+
+function startCountdown(elId, expiresAt) {
+  const el = () => document.getElementById(elId);
+  const tick = () => {
+    const left = new Date(expiresAt) - Date.now();
+    if (!el()) return clearInterval(iv);
+    if (left <= 0) { el().textContent = "00:00"; el().style.color = "var(--mut)"; return clearInterval(iv); }
+    const m = String(Math.floor(left / 60000)).padStart(2, "0");
+    const s = String(Math.floor(left % 60000 / 1000)).padStart(2, "0");
+    el().textContent = `${m}:${s}`;
+  };
+  const iv = setInterval(tick, 1000); tick();
+}
+
+/* ---- GREEN OPD token (§10.1) ---- */
+window.bookOPD = async function () {
+  const [lat, lon] = await getUserPos();
+  try {
+    const b = await fetchJSON(`${API}/api/opd/book`, { method: "POST", body: JSON.stringify({
+      lat, lon, esi_level: triageResult.esi_level, category: triageResult.category,
+      patient_name: "Demo" }) });
+    $("#greenSection").innerHTML = `
+      <div class="card">
+        <h3>🎟 OPD token — ${b.facility.name}</h3>
+        <div class="token">${b.token}</div>
+        <p class="excl" style="margin-top:10px">${b.facility.distance_km} km away · queue ${b.queue_length} ·
+           expected wait ~${b.predicted_wait_min} min · valid until ${b.valid_until}</p>
+      </div>`;
+    toast("OPD token booked.", "ok");
+  } catch (e) { toast("Booking failed: " + e.message, "err"); }
+};
+
+/* ---------------- ER dashboard (§10.2) ---------------- */
+let ws = null, wsHid = null, wsRetry = null;
+$("#wsConnect").addEventListener("click", () => connectWS($("#dashHosp").value));
+
+function setDot(cls) { $("#wsDot").className = "dot " + cls; }
+
+function connectWS(hid) {
+  if (ws && wsHid === hid) return;
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  wsHid = hid;
+  setDot("wait");
+  ws = new WebSocket(`${WS_BASE}/ws/hospital/${hid}`);
+  ws.onopen = () => { setDot("ok"); toast("Connected to ER channel.", "ok"); };
+  ws.onmessage = ev => handleEvent(JSON.parse(ev.data));
+  ws.onclose = () => {
+    setDot("err");
+    if (wsHid) wsRetry = setTimeout(() => connectWS(wsHid), 2000);  // auto-reconnect (§10.2)
+  };
+}
+
+function beep() {  // Web Audio beep per SOS card
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.frequency.value = 880; g.gain.value = 0.12;
+    osc.connect(g).connect(ctx.destination); osc.start();
+    setTimeout(() => { osc.stop(); ctx.close(); }, 220);
+  } catch { /* audio blocked until user gesture — fine */ }
+}
+
+function renderBeds(d) {
+  const pred = d.predicted_free_60m ?? d.predicted_free_icu_60m ?? "–";
+  $("#bedGauge").innerHTML = `
+    <div><b>${d.total_icu}</b><span>Total</span></div>
+    <div><b>${d.occupied_icu}</b><span>Occupied</span></div>
+    <div><b style="color:var(--amber)">${d.held_icu}</b><span>Held</span></div>
+    <div><b style="color:var(--green)">${d.free_icu ?? d.free_icu_beds}</b><span>Free</span></div>
+    <div><b style="color:var(--blue)">${pred}</b><span>Predicted 60m</span></div>`;
+}
+
+function renderLocks(locks) {
+  $("#lockList").innerHTML = locks?.length ? locks.map(l => `
+    <div class="hosp" id="lock-${l.lock_id}">
+      <div class="top"><b>${l.lock_id}</b>
+        <span class="countdown" style="font-size:1.1rem" id="cd-${l.lock_id}"></span></div>
+      <p class="excl">patient: ${l.patient_ref} · since ${l.created_at}</p>
+      <button class="btn green" onclick="lockAct('${l.lock_id}','confirm')">✔ Confirm arrival</button>
+      <button class="btn ghost" onclick="lockAct('${l.lock_id}','release')">Release</button>
+    </div>`).join("") : "<p class='excl'>No active locks.</p>";
+  (locks || []).forEach(l => startCountdown(`cd-${l.lock_id}`, l.expires_at));
+}
+window.lockAct = async function (id, act) {
+  try {
+    const r = await fetchJSON(`${API}/api/locks/${id}/${act}`, { method: "POST" });
+    toast(`Lock ${r.status} — free beds: ${r.free_icu_beds}`, "ok");
+  } catch (e) { toast(e.message, "err"); }
+};
+
+function sosCard(d) {
+  const t = d.triage || {}, p = d.patient || {};
+  const div = document.createElement("div");
+  div.className = "sos"; div.id = "sos-" + d.lock_id;
+  div.innerHTML = `
+    <div class="meta">
+      <div><b style="font-size:1.05rem">🚨 ${p.name || "Unknown"}, ${p.age ?? "?"}${p.sex ? "/" + p.sex : ""}</b>
+        <span class="badge esi${t.esi_level}" style="margin-left:8px">ESI ${t.esi_level ?? "?"}</span></div>
+      <div>ETA <b style="font-size:1.2rem">${d.eta_min ?? "?"} min</b></div>
+      <div class="countdown" style="font-size:1.2rem" id="cd-sos-${d.lock_id}"></div>
+    </div>
+    <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${s}</span>`).join("")}
+      <span class="chip">${t.category || ""}</span></div>
+    ${d.abha_summary ? `<details><summary>🪪 ABHA summary (FHIR)</summary><pre>${
+        JSON.stringify(d.abha_summary, null, 1)}</pre></details>` : ""}
+    <div style="margin-top:10px">
+      <button class="btn green" onclick="lockAct('${d.lock_id}','confirm')">✔ Patient arrived</button>
+      <button class="btn ghost" onclick="lockAct('${d.lock_id}','release')">Release</button>
+    </div>`;
+  $("#sosList").prepend(div);
+  startCountdown(`cd-sos-${d.lock_id}`, d.expires_at);
+  beep();
+}
+
+function handleEvent(msg) {
+  const d = msg.data || {};
+  switch (msg.event) {
+    case "CONNECTED":
+      renderBeds(d.state?.hospital || {}); renderLocks(d.state?.locks);
+      $("#crowdCount").textContent = d.state?.hospital?.er_crowd ?? "–";
+      $("#crowdWait").textContent = d.state?.hospital?.er_wait_min ?? "–";
+      break;
+    case "SOS_ALERT": sosCard(d); break;
+    case "BED_LOCK_UPDATE":
+      if (d.status && d.status !== "HELD") {
+        const el = document.getElementById("sos-" + d.lock_id);
+        if (el) { el.classList.remove("sos"); el.style.opacity = .55;
+                  el.querySelector(".countdown")?.remove(); }
+      }
+      refreshLocks(); break;
+    case "BED_STATE": renderBeds(d); break;
+    case "CROWD_UPDATE":
+      $("#crowdCount").textContent = d.person_count;
+      $("#crowdWait").textContent = d.er_wait_min;
+      $("#crowdMethod").textContent = "method: " + d.method;
+      break;
+    case "PONG": break;
+  }
+}
+async function refreshLocks() {
+  if (!wsHid) return;
+  try { renderLocks(await fetchJSON(`${API}/api/locks?hospital_id=${wsHid}`)); } catch { }
+}
+
+/* ---------------- webcam / vision modal (§10.3) ---------------- */
+let camStream = null;
+$("#camStart").addEventListener("click", async () => {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    $("#cam").srcObject = camStream;
+  } catch (e) { toast("Camera unavailable: " + e.message + " — use upload/sample.", "err"); }
+});
+async function sendFrame(dataUrl) {
+  const hospital_id = $("#visionHosp").value || null;
+  try {
+    const r = await fetchJSON(`${API}/api/vision/crowd-count`, { method: "POST", timeout: 20000,
+      body: JSON.stringify({ hospital_id, image_base64: dataUrl }) });
+    $("#visionResult").classList.remove("hidden");
+    $("#visionResult").innerHTML = `
+      <p><b style="font-size:1.3rem">${r.person_count}</b> people · ER wait ~${r.estimated_er_wait_min} min
+         <span class="method">method: ${r.method}</span></p>
+      ${r.annotated_image_base64 ? `<img id="annotated" src="${r.annotated_image_base64}">` : ""}`;
+    if (r.applied_to_hospital) toast("Crowd count applied to hospital dashboard.", "ok");
+  } catch (e) { toast("Vision failed: " + e.message, "err"); }
+}
+$("#camCapture").addEventListener("click", () => {
+  const v = $("#cam");
+  if (!v.videoWidth) { toast("Camera not started — use upload/sample.", "err"); return; }
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  sendFrame(c.toDataURL("image/jpeg", 0.7));
+});
+$("#upBtn").addEventListener("click", () => $("#upInput").click());
+$("#upInput").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  await new Promise((ok, err) => { img.onload = ok; img.onerror = err; img.src = url; });
+  const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = img.width * scale; c.height = img.height * scale;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  sendFrame(c.toDataURL("image/jpeg", 0.7));
+});
+$("#sampleBtn").addEventListener("click", () => {   // synthetic waiting-room scene
+  const c = document.createElement("canvas"); c.width = 640; c.height = 400;
+  const g = c.getContext("2d");
+  g.fillStyle = "#242b3a"; g.fillRect(0, 0, 640, 400);
+  g.fillStyle = "#1a2030"; g.fillRect(0, 300, 640, 100);
+  g.fillStyle = "#3a4358"; g.fillRect(30, 60, 120, 240); g.fillRect(480, 60, 120, 240); // doorframes
+  const N = 9 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < N; i++) {
+    const x = 60 + Math.random() * 520, s = 0.8 + Math.random() * 0.5;
+    const y = 300 - 90 * s + Math.random() * 20;
+    g.fillStyle = ["#c9d4e8", "#a8b6d4", "#8fa0bd"][i % 3];
+    g.beginPath(); g.arc(x, y, 14 * s, 0, 7); g.fill();          // head
+    g.fillRect(x - 16 * s, y + 12 * s, 32 * s, 68 * s);           // body
+  }
+  sendFrame(c.toDataURL("image/jpeg", 0.7));
+});
+
+/* ---------------- SMS simulator modal (§10.3) ---------------- */
+$("#smsSend").addEventListener("click", async () => {
+  try {
+    const r = await fetchJSON(`${API}/api/sms/simulate`, { method: "POST",
+      body: JSON.stringify({ packet: $("#smsPacket").value.trim() }) });
+    const ok = r.ack.startsWith("PRANA#ACK");
+    $("#smsResult").classList.remove("hidden");
+    $("#smsResult").innerHTML = `
+      <div class="bubble" style="border:1px solid ${ok ? "var(--green)" : "var(--red)"}">${r.ack}</div>
+      <p class="excl">${r.bytes} bytes ${r.bytes <= 160 ? "✓ fits one SMS segment" : "⚠ exceeds 160"}</p>
+      <details><summary>Full response (JSON)</summary><pre>${JSON.stringify(r, null, 1)}</pre></details>`;
+  } catch (e) { toast("SMS simulation failed: " + e.message, "err"); }
+});
+</script>
+</body>
+</html>

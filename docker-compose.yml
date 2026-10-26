@@ -1,0 +1,27 @@
+services:
+  prana-backend:
+    build: ./backend
+    container_name: prana-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENABLE_YOLO=${ENABLE_YOLO:-true}      # set false to force HOG/heuristic
+      - OLLAMA_URL=                            # empty = deterministic triage only
+      - SEED=${SEED:-42}
+      - LOCK_TTL_SECONDS=${LOCK_TTL_SECONDS:-900}  # overridable for §16.3 expiry test
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  prana-frontend:
+    build: ./frontend
+    container_name: prana-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      prana-backend:
+        condition: service_healthy
+    restart: unless-stopped

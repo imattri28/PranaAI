@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+backend/models/
+yolov8n.pt
+.superpowers/
+.venv/

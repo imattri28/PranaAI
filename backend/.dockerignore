@@ -1,0 +1,3 @@
+# Needed because compose builds with context ./backend (root .dockerignore does not apply).
+__pycache__
+models

@@ -1,0 +1,865 @@
+"""Prana AI — FastAPI backend: routes, triage engine, routing/survival score, bed
+soft-locks, WebSocket ER events, SMS/USSD simulator and mock ABHA (spec §§3, 7, 9).
+
+Owns HTTP/WS concerns only (§5.1): ML lives in ml_predictor.py, vision in
+vision_crowd.py, data/state in hospital_data.py.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+from contextlib import asynccontextmanager
+from datetime import timedelta, timezone
+from typing import Literal, Optional
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+import hospital_data as hd
+import ml_predictor as mp
+import vision_crowd as vc
+
+VERSION = "1.0.0"
+LOCK_TTL_SECONDS = int(os.getenv("LOCK_TTL_SECONDS", "900"))   # §9.4, overridable for §16.3 tests
+OLLAMA_URL = os.getenv("OLLAMA_URL", "").strip()
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")
+WEATHER_SEVERITY = int(os.getenv("WEATHER_SEVERITY", "0"))
+WEIGHTS = {"travel": 0.35, "beds": 0.25, "equipment": 0.25, "er_wait": 0.15}  # §9.3 step 4
+ROAD_FACTOR = 1.35        # winding hill roads (§9.3)
+BASE_SPEED_KMH = 45.0     # ambulance on plains
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+logging.basicConfig(level=logging.INFO, format="%(name)s | %(levelname)s | %(message)s")
+log = logging.getLogger("prana.main")
+
+STATE_LOCK = asyncio.Lock()  # serializes every lock/bed mutation (§9.4)
+
+
+# ------------------------------------------------------------------ request models (§8)
+
+Mode = Literal["RED", "GREEN"]
+
+
+class Vitals(BaseModel):
+    spo2: Optional[int] = Field(None, ge=50, le=100)
+    heart_rate: Optional[int] = Field(None, ge=20, le=250)
+    systolic_bp: Optional[int] = Field(None, ge=40, le=260)
+    temp_c: Optional[float] = Field(None, ge=30, le=45)
+
+
+class TriageRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=1000)
+    language_hint: Optional[str] = None
+    age: Optional[int] = Field(None, ge=0, le=120)
+    vitals: Optional[Vitals] = None
+    abha_id: Optional[str] = None
+
+
+class RouteRequest(BaseModel):
+    lat: float
+    lon: float
+    mode: Mode
+    esi_level: Optional[int] = Field(None, ge=1, le=5)
+    required_infrastructure: list[str] = Field(default_factory=list)
+    max_results: int = Field(3, ge=1, le=10)
+
+
+class DispatchPatient(BaseModel):
+    name: str = "Demo Patient"
+    age: Optional[int] = None
+    sex: Optional[str] = None
+    abha_id: Optional[str] = None
+
+
+class DispatchTriage(BaseModel):
+    esi_level: int = Field(..., ge=1, le=5)
+    category: str = "GENERAL"
+    matched_symptoms: list[str] = Field(default_factory=list)
+    required_infrastructure: list[str] = Field(default_factory=list)
+
+
+class Origin(BaseModel):
+    lat: float
+    lon: float
+
+
+class DispatchRequest(BaseModel):
+    hospital_id: str
+    patient: DispatchPatient = Field(default_factory=DispatchPatient)
+    triage: DispatchTriage
+    origin: Origin
+    eta_min: Optional[int] = None
+
+
+class OpdRequest(BaseModel):
+    lat: float
+    lon: float
+    esi_level: Optional[int] = Field(None, ge=1, le=5)
+    category: Optional[str] = None
+    patient_name: Optional[str] = None
+
+
+class SmsRequest(BaseModel):
+    packet: str = Field(..., min_length=1, max_length=320)
+
+
+class VisionRequest(BaseModel):
+    hospital_id: Optional[str] = None
+    image_base64: str
+
+
+# ------------------------------------------------------------------- error envelope (§7.1)
+
+class ApiError(HTTPException):
+    def __init__(self, status_code: int, code: str, message: str, details: dict | None = None):
+        super().__init__(status_code=status_code, detail={"code": code, "message": message,
+                                                          "details": details or {}})
+
+
+def _envelope(code: str, message: str, details: dict) -> dict:
+    return {"error": {"code": code, "message": message, "details": details}}
+
+
+_STATUS_TO_CODE = {400: "VALIDATION_ERROR", 404: "NOT_FOUND", 409: "LOCK_CONFLICT",
+                   410: "LOCK_EXPIRED", 422: "VALIDATION_ERROR", 500: "INTERNAL_ERROR"}
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    async def _validation(request: Request, exc: RequestValidationError):
+        details = {"errors": exc.errors()[:5]} if exc.errors() else {}
+        return _json(422, _envelope("VALIDATION_ERROR", "Request validation failed", details))
+
+    @app.exception_handler(HTTPException)
+    async def _http(request: Request, exc: HTTPException):
+        if isinstance(exc.detail, dict) and "code" in exc.detail:
+            code, message = exc.detail["code"], exc.detail.get("message", "error")
+            details = exc.detail.get("details", {})
+        else:
+            code = _STATUS_TO_CODE.get(exc.status_code, "INTERNAL_ERROR")
+            message, details = str(exc.detail), {}
+        return _json(exc.status_code, _envelope(code, message, details))
+
+    @app.exception_handler(Exception)
+    async def _unhandled(request: Request, exc: Exception):
+        log.error("api | unhandled | path=%s error=%s", request.url.path, exc)
+        return _json(500, _envelope("INTERNAL_ERROR", "Unexpected server error", {}))
+
+
+def _json(status: int, payload: dict):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=status, content=payload)
+
+
+# ------------------------------------------------------- triage engine: text + rules (§9.2)
+
+_HINGLISH = {
+    "seene": "chest", "seena": "chest", "sine": "chest", "chhati": "chest", "chati": "chest",
+    "dard": "pain", "paseena": "sweating", "paseene": "sweating", "pasina": "sweating",
+    "bukhaar": "fever", "bukhar": "fever", "khansi": "cough", "khaansi": "cough",
+    "kansi": "cough", "sardi": "cold", "jukaam": "flu", "khoon": "bleeding", "koon": "bleeding",
+    "saans": "breath", "saanso": "breath", "behosh": "unresponsive", "lakwa": "paralysis",
+    "lakva": "paralysis", "pet": "stomach", "sir": "head", "moch": "sprain", "daura": "seizure",
+    "mirgi": "seizure", "gaya": "", "gaye": "",
+}
+
+_STOPWORDS = {
+    # roman fillers
+    "ka", "ki", "ke", "ko", "koi", "mein", "me", "se", "par", "aur", "ya", "bhi", "hai",
+    "hain", "ho", "hoon", "hon", "tha", "thi", "the", "raha", "rahi", "rahe", "kar",
+    "karo", "kya", "papa", "mera", "meri", "mere", "a", "an", "the", "my", "our", "your",
+    "his", "her", "its", "is", "are", "was", "were", "be", "been", "has", "have", "had",
+    "do", "does", "did", "will", "would", "can", "cannot", "cant", "could", "and", "or",
+    "but", "of", "in", "on", "at", "to", "for", "with", "from", "since", "very", "much",
+    "please", "help", "t", "s", "re", "ve", "ll", "don", "doesn", "didn", "won", "2",
+    "days", "day", "week", "month",
+    # devanagari fillers (never drop नहीं / not / no — they are clinically meaningful)
+    "का", "की", "के", "को", "में", "है", "हैं", "और", "भी", "या", "से", "पर", "ने", "कोई",
+    "बहुत", "था", "थी", "थे", "रहा", "रही", "रहे", "गया", "गयी", "गई", "हो", "हूँ", "हूं",
+    "मुझे", "पापा", "मेरे", "मेरी", "कर",
+}
+
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def normalize_text(text: str) -> str:
+    """Lowercase, strip punctuation, map Hinglish spellings, drop filler words (§9.2).
+    Applied to both input text and symptom keywords so matching stays symmetric."""
+    text = re.sub(r"[^a-z\u0900-\u097F\s]", " ", text.lower())
+    out = []
+    for tok in text.split():
+        tok = _HINGLISH.get(tok, tok)
+        if tok and tok not in _STOPWORDS:
+            out.append(tok)
+    return " ".join(out)
+
+
+_SYMPTOM_KEYWORDS: dict[str, list[str]] = {
+    key: [nk for nk in (normalize_text(kw) for kw in row["keywords"]) if nk]
+    for key, row in hd.SYMPTOM_TABLE.items()
+}
+_REDFLAGS = [normalize_text(w) for w in hd.RED_FLAG_WORDS if normalize_text(w)]
+
+
+def _detect_language(text: str) -> str:
+    if _DEVANAGARI.search(text):
+        return "hindi"
+    raw_tokens = set(re.sub(r"[^a-z\s]", " ", text.lower()).split())
+    if raw_tokens & set(_HINGLISH):
+        return "hinglish"
+    return "english"
+
+
+def _apply_escalations(esi: int, age: Optional[int], vitals: Optional[Vitals],
+                       sweating: bool = False) -> tuple[int, list[str]]:
+    """§9.2 escalation modifiers: lower ESI (more severe), floor at 1, record reason."""
+    reasons: list[str] = []
+    v = vitals or Vitals()
+    if (v.spo2 is not None and v.spo2 < 85) or (v.systolic_bp is not None and v.systolic_bp < 80):
+        if esi > 1:
+            reasons.append("spo2<85 or sbp<80")
+        esi = 1
+    elif v.spo2 is not None and v.spo2 < 92:
+        if esi > 2:
+            reasons.append("spo2<92")
+        esi = min(esi, 2)
+    if v.heart_rate is not None and (v.heart_rate > 130 or v.heart_rate < 45):
+        if esi > 1:
+            reasons.append("heart_rate out of range")
+        esi = max(1, esi - 1)
+    if age is not None and (age >= 65 or age <= 1) and esi <= 3:
+        if esi > 1:
+            reasons.append("age>=65 or age<=1")
+        esi = max(1, esi - 1)
+    if sweating and esi > 2:   # sweating alongside chest pain
+        reasons.append("sweating with chest pain")
+        esi = 2
+    return esi, reasons
+
+
+def _rule_triage(text: str, age: Optional[int], vitals: Optional[Vitals]) -> dict:
+    norm = normalize_text(text)
+    matched = [key for key, kws in _SYMPTOM_KEYWORDS.items() if any(kw in norm for kw in kws)]
+    if matched:
+        primary = min(matched, key=lambda k: hd.SYMPTOM_TABLE[k]["base_esi"])
+        row = hd.SYMPTOM_TABLE[primary]
+        esi = row["base_esi"]
+        infra = sorted({i for k in matched
+                        if hd.SYMPTOM_TABLE[k]["base_esi"] <= 2
+                        for i in hd.SYMPTOM_TABLE[k]["infrastructure"]}
+                       | set(row["infrastructure"]))
+        category = row["category"]
+        advice = hd.ADVICE.get(category, hd.ADVICE["DEFAULT"])
+    else:
+        primary, esi, matched = None, 4, []
+        infra = ["opd"]
+        category = "GENERAL"
+        advice = hd.ADVICE["DEFAULT"]
+        if any(flag in norm for flag in _REDFLAGS):
+            esi, advice = 2, hd.ADVICE["GENERAL"]
+    sweating = "sweating" in norm and primary == "CHEST_PAIN"
+    esi, reasons = _apply_escalations(esi, age, vitals, sweating)
+    if not matched and esi >= 4:
+        advice = hd.ADVICE["GENERAL"]
+    return {"esi_level": esi, "mode": "RED" if esi <= 2 else "GREEN", "category": category,
+            "matched_symptoms": matched, "required_infrastructure": infra,
+            "escalation_reasons": reasons, "advice": advice[:200]}
+
+
+_ollama_probe: dict = {"done": False, "ok": False}
+
+
+async def _ollama_available() -> bool:
+    if not OLLAMA_URL:
+        return False
+    if not _ollama_probe["done"]:
+        try:
+            async with httpx.AsyncClient(timeout=1.0) as client:
+                await client.get(OLLAMA_URL)
+            _ollama_probe["ok"] = True
+        except Exception:
+            _ollama_probe["ok"] = False
+        _ollama_probe["done"] = True
+    return _ollama_probe["ok"]
+
+
+async def _llm_triage(text: str, age: Optional[int]) -> Optional[int]:
+    """Tier 1 (optional): local Ollama model, strict JSON, 2.5 s budget (§9.2)."""
+    if not OLLAMA_URL:
+        return None
+    prompt = (
+        "You are an ER triage assistant. Classify the emergency severity (ESI 1-5, "
+        "1 = most urgent) of this patient report. Reply with JSON only: "
+        '{"esi_level": <int 1-5>}. Patient: ' + text[:500]
+        + (f" Age: {age}." if age is not None else "")
+    )
+    try:
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            r = await client.post(f"{OLLAMA_URL}/api/generate",
+                                  json={"model": OLLAMA_MODEL, "prompt": prompt,
+                                        "stream": False, "format": "json"})
+            data = json.loads(r.json()["response"])
+            esi = int(data["esi_level"])
+            return esi if 1 <= esi <= 5 else None
+    except Exception as exc:
+        log.warning("triage | llm_unavailable | reason=%s", exc)
+        return None
+
+
+async def run_triage(req: TriageRequest) -> dict:
+    t0 = asyncio.get_event_loop().time()
+    result = _rule_triage(req.text, req.age, req.vitals)
+    method = "rules"
+    llm_esi = await _llm_triage(req.text, req.age)
+    if llm_esi is not None:
+        result["esi_level"] = min(llm_esi, result["esi_level"])  # never trust LLM to lower ESI
+        result["mode"] = "RED" if result["esi_level"] <= 2 else "GREEN"
+        method = "llm"
+    result["language_detected"] = _detect_language(req.text)
+    result["method"] = method
+    result["latency_ms"] = int((asyncio.get_event_loop().time() - t0) * 1000)
+    log.info("triage | classified | esi=%s mode=%s matched=%s method=%s",
+             result["esi_level"], result["mode"], result["matched_symptoms"], method)
+    return result
+
+
+# ------------------------------------------------- routing & survival score (§9.3)
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def _travel(dist_km: float, gradient_pct: float) -> float:
+    eff = max(15.0, BASE_SPEED_KMH * (1 - 0.015 * gradient_pct))
+    return dist_km / eff * 60.0
+
+
+def bed_features(h: hd.Hospital) -> dict:
+    now = hd.now_utc().astimezone(IST)
+    flow = hd.FLOW.get(h.hospital_id, {"admissions_3h": 0, "discharges_3h": 0})
+    return {"hour": now.hour, "dow": now.weekday(), "occupied": h.occupied_icu,
+            "total_icu": h.total_icu, "admissions_3h": flow["admissions_3h"],
+            "discharges_3h": flow["discharges_3h"], "surge_flag": hd.surge_flag(now),
+            "weather_severity": WEATHER_SEVERITY}
+
+
+def _infra_check(h: hd.Hospital, required: list[str]) -> tuple[float, list[str]]:
+    if not required:
+        return 1.0, []
+    ok = [i for i in required if h.equipment.get(i) is True or i in h.specialists_on_duty]
+    return len(ok) / len(required), [i for i in required if i not in ok]
+
+
+def score_hospitals(lat: float, lon: float, mode: str, esi_level: Optional[int],
+                    required: list[str], max_results: int = 3) -> dict:
+    if not hd.HOSPITALS:  # §7.5: only case for NO_CANDIDATE_HOSPITAL
+        raise ApiError(404, "NO_CANDIDATE_HOSPITAL", "Hospital table is empty")
+    required = required or (["opd"] if mode == "GREEN" else [])
+    types = ("TERTIARY", "DISTRICT") if mode == "RED" else ("PHC", "CLINIC", "DISTRICT")
+    cands = [h for h in hd.hospitals() if h.type in types]
+
+    excluded, scored = [], []
+    for h in cands:
+        dist = _haversine_km(lat, lon, h.lat, h.lon) * ROAD_FACTOR
+        travel = _travel(dist, h.avg_road_gradient_pct)
+        readiness, missing = _infra_check(h, required)
+        held = hd.held_icu(h.hospital_id)
+        if mode == "RED":
+            pred = mp.predict_free_beds(bed_features(h))
+            bed_ok = (pred["value"] - held) >= 1
+            t = max(0.0, 1 - travel / 90)
+            b = min(1.0, max(0.0, pred["value"]) / 3)
+            w = 1 - min(h.er_wait_min / 60, 1)
+            score = 100 * (WEIGHTS["travel"] * t + WEIGHTS["beds"] * b
+                           + WEIGHTS["equipment"] * readiness + WEIGHTS["er_wait"] * w)
+            hard_pass = not missing and bed_ok
+            entry = {"hospital": h, "distance_km": round(dist, 1), "travel_time_min": round(travel, 1),
+                     "predicted_free_icu_60m": pred["value"], "er_wait_min": h.er_wait_min,
+                     "equipment_readiness": round(readiness, 2), "survival_score": round(score, 1),
+                     "score_breakdown": {"travel": round(t, 2), "beds": round(b, 2),
+                                         "equipment": round(readiness, 2), "er_wait": round(w, 2)}}
+        else:
+            wait = math.ceil(h.opd_queue * h.avg_consult_min / max(1, h.opd_doctors))  # §7.8
+            t = max(0.0, 1 - travel / 90)
+            q = 1 - min(wait / 120, 1)
+            score = 100 * (0.5 * t + 0.5 * q)
+            hard_pass = not missing
+            entry = {"hospital": h, "distance_km": round(dist, 1), "travel_time_min": round(travel, 1),
+                     "predicted_free_icu_60m": None, "er_wait_min": h.er_wait_min,
+                     "equipment_readiness": round(readiness, 2), "survival_score": round(score, 1),
+                     "score_breakdown": {"travel": round(t, 2), "queue": round(q, 2)}}
+        if hard_pass:
+            entry["warnings"] = []
+            scored.append(entry)
+        else:
+            reason = f"missing:{missing[0]}" if missing else "no_predicted_icu_bed"
+            excluded.append({"hospital_id": h.hospital_id, "name": h.name, "reason": reason})
+            entry["warnings"] = [f"HARD_FILTER_RELAXED: missing {m}" for m in missing] or \
+                                ["HARD_FILTER_RELAXED: no predicted ICU bed"]
+            entry["_relaxed"] = True
+            scored.append(entry)
+
+    if not any(not e.get("_relaxed") for e in scored):   # §7.5: relax rather than empty list
+        pool = scored
+    else:
+        pool = [e for e in scored if not e.get("_relaxed")]
+    pool.sort(key=lambda e: (-e["survival_score"], e["travel_time_min"]))
+    hd.LAST_ROUTE[:] = [e["hospital"].hospital_id for e in pool]
+
+    recs = []
+    for rank, e in enumerate(pool[:max_results], start=1):
+        h = e["hospital"]
+        recs.append({"rank": rank, "hospital_id": h.hospital_id, "name": h.name, "type": h.type,
+                     "distance_km": e["distance_km"], "travel_time_min": e["travel_time_min"],
+                     "predicted_free_icu_60m": e["predicted_free_icu_60m"],
+                     "er_wait_min": e["er_wait_min"],
+                     "equipment_readiness": e["equipment_readiness"],
+                     "survival_score": e["survival_score"], "score_breakdown": e["score_breakdown"],
+                     "route_polyline": [[lat, lon], [h.lat, h.lon]],
+                     "warnings": e["warnings"]})
+    return {"mode": mode, "recommendations": recs, "excluded": excluded,
+            "method": {"bed_predictor": mp.STATUS["method"]}}
+
+
+# ------------------------------------------------------------- hospital snapshots & ABHA
+
+def hospital_snapshot(h: hd.Hospital) -> dict:
+    free = hd.free_icu(h)
+    pred = mp.predict_free_beds(bed_features(h)) if h.total_icu > 0 else {"value": 0.0}
+    return {"hospital_id": h.hospital_id, "name": h.name, "type": h.type, "lat": h.lat,
+            "lon": h.lon, "elevation_m": h.elevation_m,
+            "avg_road_gradient_pct": h.avg_road_gradient_pct, "total_icu": h.total_icu,
+            "occupied_icu": h.occupied_icu, "held_icu": hd.held_icu(h.hospital_id),
+            "free_icu": free, "predicted_free_icu_60m": pred["value"],
+            "equipment": h.equipment, "specialists_on_duty": h.specialists_on_duty,
+            "er_wait_min": h.er_wait_min, "er_crowd": h.er_crowd, "opd_queue": h.opd_queue,
+            "opd_doctors": h.opd_doctors, "er_doctors": h.er_doctors}
+
+
+def abha_bundle(abha_id: str) -> dict:
+    """Mock FHIR R4 Bundle (§7.12); unknown IDs get a deterministic anonymous record."""
+    rec = hd.ABHA_RECORDS.get(abha_id)
+    if rec is None:
+        seed = int.from_bytes(hashlib.md5(abha_id.encode()).digest()[:4], "big")
+        rec = {"name": "Anonymous Patient", "sex": "male" if seed % 2 else "female",
+               "birth_date": f"{1950 + seed % 60}-01-01",
+               "conditions": [["Hypertension", "None", "Type 2 Diabetes"][seed % 3]],
+               "allergies": [], "medications": []}
+    entries = [{"resource": {"resourceType": "Patient", "id": abha_id,
+                             "name": [{"text": rec["name"]}], "gender": rec["sex"],
+                             "birthDate": rec["birth_date"]}}]
+    for c in rec["conditions"]:
+        entries.append({"resource": {"resourceType": "Condition",
+                                     "code": {"text": c}, "clinicalStatus": {"text": "active"}}})
+    for a in rec["allergies"]:
+        entries.append({"resource": {"resourceType": "AllergyIntolerance", "code": {"text": a}}})
+    for m in rec["medications"]:
+        entries.append({"resource": {"resourceType": "MedicationStatement",
+                                     "medicationCodeableConcept": {"text": m},
+                                     "status": "active"}})
+    return {"resourceType": "Bundle", "type": "collection", "entry": entries}
+
+
+# ------------------------------------------------------------- WebSocket manager (§7.13)
+
+class Dashboards:
+    def __init__(self):
+        self.rooms: dict[str, set[WebSocket]] = {}
+
+    def connect(self, hid: str, ws: WebSocket) -> None:
+        self.rooms.setdefault(hid, set()).add(ws)
+
+    def disconnect(self, hid: str, ws: WebSocket) -> None:
+        self.rooms.get(hid, set()).discard(ws)
+
+    def count(self, hid: str) -> int:
+        return len(self.rooms.get(hid, ()))
+
+    async def broadcast(self, hid: str, event: str, data: dict) -> int:
+        envelope = {"event": event, "ts": hd.iso(hd.now_utc()), "hospital_id": hid, "data": data}
+        sent = 0
+        for ws in list(self.rooms.get(hid, ())):
+            try:
+                await ws.send_json(envelope)
+                sent += 1
+            except Exception:
+                self.disconnect(hid, ws)
+        return sent
+
+
+DASH = Dashboards()
+
+
+def _bed_state(h: hd.Hospital) -> dict:
+    return {"total_icu": h.total_icu, "occupied_icu": h.occupied_icu,
+            "held_icu": hd.held_icu(h.hospital_id), "free_icu": hd.free_icu(h),
+            "predicted_free_60m": mp.predict_free_beds(bed_features(h))["value"]
+            if h.total_icu > 0 else 0.0}
+
+
+# ------------------------------------------------------------ locks (§9.4) & dispatch (§7.6)
+
+def _new_lock_id() -> str:
+    day = hd.now_utc().strftime("%Y%m%d")
+    hd.LOCK_SEQ[day] = hd.LOCK_SEQ.get(day, 0) + 1
+    return f"LK-{day}-{hd.LOCK_SEQ[day]:04d}"
+
+
+async def _create_lock(hospital_id: str, patient: DispatchPatient, triage: DispatchTriage,
+                       origin: Origin, eta_min: Optional[int]) -> dict:
+    h = hd.get_hospital(hospital_id)
+    if h is None:
+        raise ApiError(404, "NOT_FOUND", f"Unknown hospital {hospital_id}")
+    async with STATE_LOCK:
+        now = hd.now_utc()
+        held = hd.held_icu(hospital_id, hd.iso(now))
+        if h.total_icu - h.occupied_icu - held <= 0:
+            alts = [hid for hid in hd.LAST_ROUTE if hid != hospital_id][:2]
+            raise ApiError(409, "LOCK_CONFLICT", "No free ICU bed to lock",
+                           {"alternatives": alts})
+        lock = hd.BedLock(lock_id=_new_lock_id(), hospital_id=hospital_id,
+                          created_at=hd.iso(now), expires_at=hd.iso(now + timedelta(seconds=LOCK_TTL_SECONDS)),
+                          patient_ref=patient.name or patient.abha_id or "Anonymous")
+        hd.LOCKS[lock.lock_id] = lock
+        sos = {"lock_id": lock.lock_id, "eta_min": eta_min, "triage": triage.model_dump(),
+               "patient": {"name": patient.name, "age": patient.age, "sex": patient.sex},
+               "abha_summary": abha_bundle(patient.abha_id) if patient.abha_id else None,
+               "origin": {"lat": origin.lat, "lon": origin.lon},
+               "expires_at": lock.expires_at, "severity_color": "RED"}
+        delivered = await DASH.broadcast(hospital_id, "SOS_ALERT", sos)
+        log.info("lock | created | lock_id=%s hospital=%s ttl=%s dashboards=%s",
+                 lock.lock_id, hospital_id, LOCK_TTL_SECONDS, delivered)
+        return {"lock_id": lock.lock_id, "hospital_id": hospital_id, "status": "HELD",
+                "created_at": lock.created_at, "expires_at": lock.expires_at,
+                "ttl_seconds": LOCK_TTL_SECONDS, "sos_delivered_to_dashboards": delivered}
+
+
+async def _finish_lock(lock_id: str, action: str) -> dict:
+    async with STATE_LOCK:
+        lock = hd.LOCKS.get(lock_id)
+        if lock is None:
+            raise ApiError(404, "NOT_FOUND", f"Unknown lock {lock_id}")
+        now = hd.iso(hd.now_utc())
+        if lock.status != "HELD":
+            raise ApiError(409, "LOCK_CONFLICT", f"Lock already {lock.status}")
+        if lock.expires_at <= now:
+            lock.status = "EXPIRED"
+            raise ApiError(410, "LOCK_EXPIRED", "Lock TTL elapsed")
+        h = hd.get_hospital(lock.hospital_id)
+        lock.status = "CONFIRMED" if action == "confirm" else "RELEASED"
+        if action == "confirm":
+            h.occupied_icu = min(h.total_icu, h.occupied_icu + 1)
+        await DASH.broadcast(lock.hospital_id, "BED_LOCK_UPDATE",
+                             {"lock_id": lock_id, "status": lock.status,
+                              "free_icu_beds": hd.free_icu(h)})
+        await DASH.broadcast(lock.hospital_id, "BED_STATE", _bed_state(h))
+        log.info("lock | %s | lock_id=%s hospital=%s", action, lock_id, lock.hospital_id)
+        return {"lock_id": lock_id, "hospital_id": lock.hospital_id, "status": lock.status,
+                "created_at": lock.created_at, "expires_at": lock.expires_at,
+                "free_icu_beds": hd.free_icu(h)}
+
+
+# ------------------------------------------------------------------------ background tasks
+
+async def _sweeper() -> None:  # §9.4: scan every 10 s, expire stale locks
+    while True:
+        await asyncio.sleep(10)
+        try:
+            async with STATE_LOCK:
+                now = hd.iso(hd.now_utc())
+                expired = [l for l in hd.LOCKS.values()
+                           if l.status == "HELD" and l.expires_at <= now]
+                for l in expired:
+                    l.status = "EXPIRED"
+                    h = hd.get_hospital(l.hospital_id)
+                    if h:
+                        await DASH.broadcast(l.hospital_id, "BED_LOCK_UPDATE",
+                                             {"lock_id": l.lock_id, "status": "EXPIRED",
+                                              "free_icu_beds": hd.free_icu(h)})
+                        await DASH.broadcast(l.hospital_id, "BED_STATE", _bed_state(h))
+                if expired:
+                    log.info("lock | expired | count=%d ids=%s", len(expired),
+                             [l.lock_id for l in expired])
+        except Exception as exc:
+            log.warning("sweeper | error | reason=%s", exc)
+
+
+async def _sim_loop() -> None:  # §9.5 pt.5: 30 s deterministic tick
+    i = 0
+    while True:
+        await asyncio.sleep(30)
+        try:
+            hd.sim_tick(i)
+            for h in hd.hospitals():
+                if DASH.count(h.hospital_id):
+                    await DASH.broadcast(h.hospital_id, "BED_STATE", _bed_state(h))
+            i += 1
+        except Exception as exc:
+            log.warning("sim | error | reason=%s", exc)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    tasks = [asyncio.create_task(_sweeper()), asyncio.create_task(_sim_loop())]
+    log.info("app | started | version=%s ttl=%s ollama=%s", VERSION, LOCK_TTL_SECONDS,
+             bool(OLLAMA_URL))
+    yield
+    for t in tasks:
+        t.cancel()
+
+
+# ----------------------------------------------------------------------------------- app
+
+app = FastAPI(title="Prana AI", version=VERSION, lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
+                   allow_headers=["*"])  # R-05
+install_error_handlers(app)
+
+
+@app.get("/api/health")  # §7.3
+async def health():
+    return {"status": "ok", "version": VERSION,
+            "modules": {"triage": "llm" if await _ollama_available() else "rules",
+                        "bed_predictor": mp.STATUS["method"], "vision": vc.method_hint()},
+            "time": hd.iso(hd.now_utc())}
+
+
+@app.get("/api/hospitals")
+async def list_hospitals():
+    return [hospital_snapshot(h) for h in hd.hospitals()]
+
+
+@app.get("/api/hospitals/{hospital_id}")
+async def get_hospital(hospital_id: str):
+    h = hd.get_hospital(hospital_id)
+    if h is None:
+        raise ApiError(404, "NOT_FOUND", f"Unknown hospital {hospital_id}")
+    return hospital_snapshot(h)
+
+
+@app.post("/api/triage")  # §7.4
+async def triage(req: TriageRequest):
+    return await run_triage(req)
+
+
+@app.post("/api/route")  # §7.5
+async def route(req: RouteRequest):
+    return score_hospitals(req.lat, req.lon, req.mode, req.esi_level,
+                           req.required_infrastructure, req.max_results)
+
+
+@app.post("/api/sos/dispatch", status_code=201)  # §7.6
+async def sos_dispatch(req: DispatchRequest):
+    return await _create_lock(req.hospital_id, req.patient, req.triage, req.origin, req.eta_min)
+
+
+@app.post("/api/locks/{lock_id}/confirm")
+async def lock_confirm(lock_id: str):
+    return await _finish_lock(lock_id, "confirm")
+
+
+@app.post("/api/locks/{lock_id}/release")
+async def lock_release(lock_id: str):
+    return await _finish_lock(lock_id, "release")
+
+
+@app.get("/api/locks")
+async def list_locks(hospital_id: Optional[str] = None):
+    now = hd.iso(hd.now_utc())
+    return [l.model_dump() for l in hd.LOCKS.values()
+            if l.status == "HELD" and l.expires_at > now
+            and (hospital_id is None or l.hospital_id == hospital_id)]
+
+
+@app.post("/api/opd/book")  # §7.8
+async def opd_book(req: OpdRequest):
+    if not hd.HOSPITALS:
+        raise ApiError(404, "NO_CANDIDATE_HOSPITAL", "Hospital table is empty")
+    ranked = score_hospitals(req.lat, req.lon, "GREEN", req.esi_level, [], 10)
+    if not ranked["recommendations"]:
+        raise ApiError(404, "NO_CANDIDATE_HOSPITAL", "No OPD facility reachable")
+    h = hd.get_hospital(ranked["recommendations"][0]["hospital_id"])
+    wait = math.ceil(h.opd_queue * h.avg_consult_min / max(1, h.opd_doctors))
+    day = hd.now_utc().astimezone(IST).strftime("%y%m%d")
+    key = (h.hospital_id, day)
+    hd.OPD_SEQ[key] = hd.OPD_SEQ.get(key, 0) + 1
+    token = f"OPD-{h.hospital_id.replace('-', '')}-{day}-{hd.OPD_SEQ[key]:03d}"
+    queue_length = h.opd_queue
+    h.opd_queue += 1  # this patient now joins the queue
+    valid_until = hd.iso(hd.now_utc() + timedelta(hours=6))  # ASSUMPTION: 6-hour token validity
+    log.info("opd | booked | hospital=%s token=%s wait=%s", h.hospital_id, token, wait)
+    return {"mode": "GREEN",
+            "facility": {"hospital_id": h.hospital_id, "name": h.name, "type": h.type,
+                         "lat": h.lat, "lon": h.lon,
+                         "distance_km": ranked["recommendations"][0]["distance_km"]},
+            "queue_length": queue_length, "predicted_wait_min": wait, "token": token,
+            "valid_until": valid_until}
+
+
+@app.get("/api/predict/beds/{hospital_id}")  # §7.9
+async def predict_beds(hospital_id: str):
+    h = hd.get_hospital(hospital_id)
+    if h is None:
+        raise ApiError(404, "NOT_FOUND", f"Unknown hospital {hospital_id}")
+    feats = bed_features(h)
+    out = mp.predict_free_beds(feats)
+    return {"hospital_id": hospital_id, "current_free_icu": hd.free_icu(h),
+            "predicted_free_icu_60m": out["value"], "confidence_interval": out["ci"],
+            "method": out["method"], "features_used": feats}
+
+
+@app.post("/api/vision/crowd-count")  # §7.10
+async def vision_crowd_count(req: VisionRequest):
+    payload = req.image_base64
+    if ";base64," in payload:
+        payload = payload.split(";base64,", 1)[1]
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except Exception:
+        raise ApiError(400, "VALIDATION_ERROR", "image_base64 is not valid base64")
+    if len(raw) > 5 * 1024 * 1024:
+        raise ApiError(400, "VALIDATION_ERROR", "decoded image exceeds 5 MB")
+    if not (raw.startswith(b"\xff\xd8\xff") or raw.startswith(b"\x89PNG\r\n\x1a\n")):
+        raise ApiError(400, "VALIDATION_ERROR", "unsupported image type (JPEG/PNG only)")
+
+    h = hd.get_hospital(req.hospital_id) if req.hospital_id else None
+    hid = h.hospital_id if h else (req.hospital_id or "unknown")
+    try:
+        out = vc.estimate_crowd(raw, hid)
+    except ValueError:
+        raise ApiError(400, "VALIDATION_ERROR", "could not decode image bytes")
+    doctors = h.er_doctors if h else 2
+    wait = min(240, math.ceil(out["person_count"] * 7 / max(1, doctors)))  # §9.6
+    if h:
+        h.er_crowd, h.er_wait_min = out["person_count"], wait
+        await DASH.broadcast(h.hospital_id, "CROWD_UPDATE",
+                             {"person_count": out["person_count"], "er_wait_min": wait,
+                              "method": out["method"]})
+    annotated = None
+    if out["annotated_jpeg"]:
+        annotated = "data:image/jpeg;base64," + base64.b64encode(out["annotated_jpeg"]).decode()
+    log.info("vision | counted | hospital=%s people=%s method=%s", hid,
+             out["person_count"], out["method"])
+    return {"hospital_id": hid, "person_count": out["person_count"],
+            "estimated_er_wait_min": wait, "method": out["method"],
+            "annotated_image_base64": annotated, "applied_to_hospital": h is not None}
+
+
+@app.post("/api/sms/simulate")  # §7.11
+async def sms_simulate(req: SmsRequest):
+    def err(code: str) -> dict:
+        ack = f"PRANA#ERR#{code}"
+        return {"ack": ack, "bytes": len(ack), "triage": None, "dispatch": None}
+
+    parts = [p.strip() for p in req.packet.split("#")]
+    if len(parts) < 3 or parts[0].upper() != "PRANA" or parts[1].upper() != "SOS":
+        return err("BAD_FORMAT")
+    fields: dict[str, str] = {}
+    for p in parts[2:]:
+        if ":" not in p:
+            return err("BAD_FORMAT")
+        k, v = p.split(":", 1)
+        fields[k.upper()] = v.strip()
+    for key in ("LAT", "LON", "SYM"):
+        if not fields.get(key):
+            return err(f"MISSING_{key}")
+    try:
+        lat, lon = float(fields["LAT"]), float(fields["LON"])
+    except ValueError:
+        return err("BAD_COORD")
+    if abs(lat) > 90 or abs(lon) > 180:
+        return err("BAD_COORD")
+    sym = fields["SYM"].upper()
+    if sym not in hd.SYMPTOM_TABLE:
+        return err("BAD_SYM")
+    age = None
+    if fields.get("AGE"):
+        try:
+            age = int(fields["AGE"])
+        except ValueError:
+            return err("BAD_FORMAT")
+    if fields.get("ABHA") and not re.fullmatch(r"\d{14}", fields["ABHA"]):
+        return err("BAD_FORMAT")
+
+    # triage from the SYM key through the same escalation path as the web flow
+    row = hd.SYMPTOM_TABLE[sym]
+    esi, reasons = _apply_escalations(row["base_esi"], age, None)
+    triage_out = {"esi_level": esi, "mode": "RED" if esi <= 2 else "GREEN",
+                  "category": row["category"], "matched_symptoms": [sym],
+                  "required_infrastructure": row["infrastructure"],
+                  "escalation_reasons": reasons, "advice": hd.ADVICE.get(row["category"], hd.ADVICE["DEFAULT"])[:200],
+                  "language_detected": "english", "method": "rules", "latency_ms": 0}
+    abha = fields.get("ABHA")
+    abha_id = "-".join([abha[i:i + 4] for i in range(0, 14, 4)]) if abha else None
+
+    if triage_out["mode"] == "RED":
+        ranked = score_hospitals(lat, lon, "RED", esi, row["infrastructure"], 3)
+        best = ranked["recommendations"][0]
+        h = hd.get_hospital(best["hospital_id"])
+        try:
+            dispatch = await _create_lock(h.hospital_id,
+                                          DispatchPatient(name="SMS Caller", age=age, abha_id=abha_id),
+                                          DispatchTriage(esi_level=esi, category=row["category"],
+                                                         matched_symptoms=[sym],
+                                                         required_infrastructure=row["infrastructure"]),
+                                          Origin(lat=lat, lon=lon),
+                                          int(round(best["travel_time_min"])))
+            ack = (f"PRANA#ACK#HOSP:{h.sms_code}#ETA:{int(round(best['travel_time_min']))}"
+                   f"#LOCK:{LOCK_TTL_SECONDS // 60}#REF:{dispatch['lock_id'].split('-')[-1]}")
+        except ApiError:
+            ack = "PRANA#ERR#LOCK_CONFLICT"
+            dispatch = None
+    else:
+        booking = await opd_book(OpdRequest(lat=lat, lon=lon, esi_level=esi,
+                                            category=row["category"], patient_name="SMS Caller"))
+        h = hd.get_hospital(booking["facility"]["hospital_id"])
+        ack = f"PRANA#ACK#HOSP:{h.sms_code}#WAIT:{booking['predicted_wait_min']}#TOKEN:{booking['token']}"
+        dispatch = booking
+    assert len(ack) <= 160, "ACK must fit one SMS segment (§7.11)"
+    log.info("sms | handled | sym=%s esi=%s bytes=%d", sym, esi, len(ack))
+    return {"ack": ack, "triage": triage_out, "dispatch": dispatch, "bytes": len(ack)}
+
+
+@app.get("/api/abha/{abha_id}")  # §7.12
+async def abha_summary(abha_id: str):
+    return abha_bundle(abha_id)
+
+
+@app.websocket("/ws/hospital/{hospital_id}")  # §7.13
+async def hospital_ws(ws: WebSocket, hospital_id: str):
+    h = hd.get_hospital(hospital_id)
+    if h is None:
+        await ws.close(code=4404)
+        return
+    await ws.accept()
+    DASH.connect(hospital_id, ws)
+    now = hd.iso(hd.now_utc())
+    active = [l.model_dump() for l in hd.LOCKS.values()
+              if l.hospital_id == hospital_id and l.status == "HELD" and l.expires_at > now]
+    await ws.send_json({"event": "CONNECTED", "hospital_id": hospital_id,
+                        "state": {"hospital": hospital_snapshot(h), "locks": active}})
+    try:
+        while True:
+            msg = await ws.receive_text()
+            try:
+                if json.loads(msg).get("type") == "ping":
+                    await ws.send_json({"event": "PONG"})
+            except (ValueError, AttributeError):
+                pass  # client messages other than ping are ignored (§7.13)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        DASH.disconnect(hospital_id, ws)
