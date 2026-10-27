@@ -548,6 +548,10 @@ function connectWS(hid) {
   };
 }
 
+/* escape user-controlled strings before innerHTML interpolation (dashboard XSS guard) */
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 function beep() {  // Web Audio beep per SOS card
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -570,12 +574,12 @@ function renderBeds(d) {
 
 function renderLocks(locks) {
   $("#lockList").innerHTML = locks?.length ? locks.map(l => `
-    <div class="hosp" id="lock-${l.lock_id}">
-      <div class="top"><b>${l.lock_id}</b>
-        <span class="countdown" style="font-size:1.1rem" id="cd-${l.lock_id}"></span></div>
-      <p class="excl">patient: ${l.patient_ref} · since ${l.created_at}</p>
-      <button class="btn green" onclick="lockAct('${l.lock_id}','confirm')">✔ Confirm arrival</button>
-      <button class="btn ghost" onclick="lockAct('${l.lock_id}','release')">Release</button>
+    <div class="hosp" id="lock-${esc(l.lock_id)}">
+      <div class="top"><b>${esc(l.lock_id)}</b>
+        <span class="countdown" style="font-size:1.1rem" id="cd-${esc(l.lock_id)}"></span></div>
+      <p class="excl">patient: ${esc(l.patient_ref)} · since ${esc(l.created_at)}</p>
+      <button class="btn green" onclick="lockAct('${esc(l.lock_id)}','confirm')">✔ Confirm arrival</button>
+      <button class="btn ghost" onclick="lockAct('${esc(l.lock_id)}','release')">Release</button>
     </div>`).join("") : "<p class='excl'>No active locks.</p>";
   (locks || []).forEach(l => startCountdown(`cd-${l.lock_id}`, l.expires_at));
 }
@@ -592,13 +596,13 @@ function sosCard(d) {
   div.className = "sos"; div.id = "sos-" + d.lock_id;
   div.innerHTML = `
     <div class="meta">
-      <div><b style="font-size:1.05rem">🚨 ${p.name || "Unknown"}, ${p.age ?? "?"}${p.sex ? "/" + p.sex : ""}</b>
+      <div><b style="font-size:1.05rem">🚨 ${esc(p.name) || "Unknown"}, ${esc(p.age) ?? "?"}${p.sex ? "/" + esc(p.sex) : ""}</b>
         <span class="badge esi${t.esi_level}" style="margin-left:8px">ESI ${t.esi_level ?? "?"}</span></div>
       <div>ETA <b style="font-size:1.2rem">${d.eta_min ?? "?"} min</b></div>
-      <div class="countdown" style="font-size:1.2rem" id="cd-sos-${d.lock_id}"></div>
+      <div class="countdown" style="font-size:1.2rem" id="cd-sos-${esc(d.lock_id)}"></div>
     </div>
-    <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${s}</span>`).join("")}
-      <span class="chip">${t.category || ""}</span></div>
+    <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${esc(s)}</span>`).join("")}
+      <span class="chip">${esc(t.category) || ""}</span></div>
     ${d.abha_summary ? `<details><summary>🪪 ABHA summary (FHIR)</summary><pre>${
         JSON.stringify(d.abha_summary, null, 1)}</pre></details>` : ""}
     <div style="margin-top:10px">
