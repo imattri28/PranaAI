@@ -286,7 +286,10 @@ document.querySelectorAll(".tabbtn").forEach(b => b.addEventListener("click", ()
 function openModal(id) { $(id).classList.add("open"); }
 document.querySelectorAll("[data-close]").forEach(b =>
   b.addEventListener("click", () => b.closest(".overlay").classList.remove("open")));
-$("#openWebcam").addEventListener("click", () => openModal("#webcamModal"));
+$("#openWebcam").addEventListener("click", () => {
+  if ($("#dashHosp").value) $("#visionHosp").value = $("#dashHosp").value;
+  openModal("#webcamModal");
+});
 $("#openSms").addEventListener("click", () => openModal("#smsModal"));
 
 /* ---------------- voice input (Web Speech API) ---------------- */
@@ -359,8 +362,8 @@ async function doRoute() {
     required_infrastructure: triageResult.required_infrastructure, max_results: 3 }) });
   lastRoute = r;
   $("#routeSection").classList.remove("hidden");
+  await renderHospitalList(r, [lat, lon]);  // populates hospital index used by map markers
   renderMap(r, [lat, lon]);
-  renderHospitalList(r, [lat, lon]);
 }
 
 /* ---- map with R-18 SVG fallback ---- */
@@ -514,6 +517,19 @@ window.bookOPD = async function () {
 /* ---------------- ER dashboard (§10.2) ---------------- */
 let ws = null, wsHid = null, wsRetry = null;
 $("#wsConnect").addEventListener("click", () => connectWS($("#dashHosp").value));
+$("#dashHosp").addEventListener("change", () => connectWS($("#dashHosp").value));
+
+async function loadHospitalPickers() {  // dashboard must work without running a patient triage first
+  try {
+    const hs = await fetchJSON(`${API}/api/hospitals`);
+    window.__hospitalIndex = window.__hospitalIndex || {};
+    hs.forEach(h => window.__hospitalIndex[h.hospital_id] = h);
+    hs.filter(h => h.type === "TERTIARY" || h.type === "DISTRICT")
+      .forEach(h => $("#dashHosp").add(new Option(h.name, h.hospital_id)));
+    hs.forEach(h => $("#visionHosp").add(new Option(h.name, h.hospital_id)));
+  } catch (e) { toast("Could not load hospital list: " + e.message, "err"); }
+}
+loadHospitalPickers();
 
 function setDot(cls) { $("#wsDot").className = "dot " + cls; }
 
@@ -527,6 +543,7 @@ function connectWS(hid) {
   ws.onmessage = ev => handleEvent(JSON.parse(ev.data));
   ws.onclose = () => {
     setDot("err");
+    ws = null;  // cleared so connectWS's guard doesn't skip the retry
     if (wsHid) wsRetry = setTimeout(() => connectWS(wsHid), 2000);  // auto-reconnect (§10.2)
   };
 }
@@ -596,10 +613,10 @@ function sosCard(d) {
 function handleEvent(msg) {
   const d = msg.data || {};
   switch (msg.event) {
-    case "CONNECTED":
-      renderBeds(d.state?.hospital || {}); renderLocks(d.state?.locks);
-      $("#crowdCount").textContent = d.state?.hospital?.er_crowd ?? "–";
-      $("#crowdWait").textContent = d.state?.hospital?.er_wait_min ?? "–";
+    case "CONNECTED":  // §7.13: state rides at envelope top level, not inside data
+      renderBeds(msg.state?.hospital || {}); renderLocks(msg.state?.locks);
+      $("#crowdCount").textContent = msg.state?.hospital?.er_crowd ?? "–";
+      $("#crowdWait").textContent = msg.state?.hospital?.er_wait_min ?? "–";
       break;
     case "SOS_ALERT": sosCard(d); break;
     case "BED_LOCK_UPDATE":
@@ -634,8 +651,8 @@ $("#camStart").addEventListener("click", async () => {
 async function sendFrame(dataUrl) {
   const hospital_id = $("#visionHosp").value || null;
   try {
-    const r = await fetchJSON(`${API}/api/vision/crowd-count`, { method: "POST", timeout: 20000,
-      body: JSON.stringify({ hospital_id, image_base64: dataUrl }) });
+    const r = await fetchJSON(`${API}/api/vision/crowd-count`,
+      { method: "POST", body: JSON.stringify({ hospital_id, image_base64: dataUrl }) }, 20000);
     $("#visionResult").classList.remove("hidden");
     $("#visionResult").innerHTML = `
       <p><b style="font-size:1.3rem">${r.person_count}</b> people · ER wait ~${r.estimated_er_wait_min} min
