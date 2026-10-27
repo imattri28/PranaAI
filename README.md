@@ -919,6 +919,26 @@ curl -s -X POST localhost:8000/api/sms/simulate -H 'Content-Type: application/js
 5. Type *"mild fever"* → **GREEN**, PHC token issued.
 6. Open SMS modal → send the `PRANA#SOS#...` packet → compact ACK shown.
 
+### 16.5 Extended Demo: Regular Care & Clinic Desk (5 minutes)
+
+1. Patient view → **Book an appointment** → pick facility, department, slot → fill
+   demographics → book → appointment ID `A-xxxx` shown.
+2. Patient view → **My records** → enter the same phone → visits + bill status appear.
+3. Menu ☰ → **Switch to ER / Clinic staff** → sign in (`staff` / `prana123`) →
+   **Clinic desk** tab → Load today's day sheet → the booking appears as `BOOKED`.
+4. **Check in** the patient → status `CHECKED_IN` → **Complete visit** with diagnosis
+   and prescriptions → bill auto-generated (consultation + pharmacy if Rx).
+5. **Collect payment** (UPI/cash/card) → bill `PAID`; the patient's "My records" now
+   shows the paid invoice.
+6. **Reminders** button → SMS-ready reminder texts for tomorrow's appointments
+   (simulated — no real gateway).
+7. Persistence: restart the stack (`docker compose restart prana-backend`) — the day
+   sheet, patient records and bills survive (SQLite volume `prana-data`), and staff
+   sessions stay valid (`AUTH_SECRET` pinned).
+8. Installable app: on the patient view use the browser's **Install / Add to Home
+   Screen** → the app opens standalone; with the network off it still loads from the
+   service-worker shell (`/api` is never served from cache).
+
 ---
 
 ## 17. Glossary

@@ -134,6 +134,17 @@ def test_opd_book(client):
     assert r.json()["token"].startswith("OPD-")
 
 
+def test_triage_survives_unreachable_ollama(client, monkeypatch):
+    """LLM tier (§9.2) must degrade to rules when the Ollama daemon is absent."""
+    monkeypatch.setattr(app_module, "OLLAMA_URL", "http://127.0.0.1:9")  # nothing listens there
+    monkeypatch.setattr(app_module, "_ollama_probe", {"done": False, "ok": False})
+    r = client.post("/api/triage", json={"text": "severe chest pain and sweating"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["method"] == "rules" and body["esi_level"] <= 2
+    assert body["latency_ms"] < 5000  # bounded by the 2.5 s LLM budget, no hang
+
+
 # ---------------------------------------------------------------- clinic loop
 def test_clinic_full_loop(client, staff_token):
     day = client.get("/api/health").json()["time"][:10]  # UTC date is fine for booking
