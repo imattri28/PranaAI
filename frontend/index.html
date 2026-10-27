@@ -294,33 +294,49 @@
 
   <!-- ============================== DASHBOARD ============================== -->
   <section id="tab-dash" class="hidden">
-    <div class="card">
-      <h3><span class="dot" id="wsDot"></span>Hospital ER Command Dashboard</h3>
+    <div class="card" id="loginCard">
+      <h3>ER staff sign-in</h3>
       <div class="row">
-        <div><label>Hospital</label><select id="dashHosp"></select></div>
-        <div style="flex:0;display:flex;align-items:flex-end">
-          <button class="btn" id="wsConnect">Connect</button>
+        <div><label>Hospital</label><select id="loginHosp"></select></div>
+      </div>
+      <div class="row">
+        <div><label>Username</label><input id="loginUser" value="staff" autocomplete="username"></div>
+        <div><label>Password</label><input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
+      </div>
+      <div style="margin-top:14px"><button class="btn primary" id="loginBtn">🔐 Sign in</button></div>
+      <p class="excl" style="margin-top:10px">Demo credentials — username <b>staff</b>, password <b>prana123</b>.
+         Prototype-only auth; production would use the facility identity provider.</p>
+    </div>
+    <div id="dashPanels" class="hidden">
+      <div class="card">
+        <h3><span class="dot" id="wsDot"></span>Hospital ER Command Dashboard</h3>
+        <div class="row">
+          <div><label>Hospital</label><select id="dashHosp"></select></div>
+          <div style="flex:0;display:flex;align-items:flex-end;gap:8px">
+            <button class="btn" id="wsConnect">Connect</button>
+            <button class="btn ghost" id="logoutBtn">Sign out</button>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="card">
-      <h3>ICU beds</h3>
-      <div class="gauge" id="bedGauge">
-        <div><b>–</b><span>Total</span></div><div><b>–</b><span>Occupied</span></div>
-        <div><b>–</b><span>Held</span></div><div><b>–</b><span>Free</span></div>
-        <div><b>–</b><span>Predicted 60m</span></div>
+      <div class="card">
+        <h3>ICU beds</h3>
+        <div class="gauge" id="bedGauge">
+          <div><b>–</b><span>Total</span></div><div><b>–</b><span>Occupied</span></div>
+          <div><b>–</b><span>Held</span></div><div><b>–</b><span>Free</span></div>
+          <div><b>–</b><span>Predicted 60m</span></div>
+        </div>
       </div>
-    </div>
-    <div class="card">
-      <h3>Waiting room (vision)</h3>
-      <div class="row" id="crowdRow">
-        <div><b id="crowdCount" style="font-size:1.4rem">–</b><span class="excl"> people</span></div>
-        <div><b id="crowdWait" style="font-size:1.4rem">–</b><span class="excl"> min ER wait</span></div>
-        <div><span class="chip" id="crowdMethod">method: –</span></div>
+      <div class="card">
+        <h3>Waiting room (vision)</h3>
+        <div class="row" id="crowdRow">
+          <div><b id="crowdCount" style="font-size:1.4rem">–</b><span class="excl"> people</span></div>
+          <div><b id="crowdWait" style="font-size:1.4rem">–</b><span class="excl"> min ER wait</span></div>
+          <div><span class="chip" id="crowdMethod">method: –</span></div>
+        </div>
       </div>
+      <div id="sosList"></div>
+      <div class="card"><h3>Active bed locks</h3><div id="lockList"><p class="excl">No active locks.</p></div></div>
     </div>
-    <div id="sosList"></div>
-    <div class="card"><h3>Active bed locks</h3><div id="lockList"><p class="excl">No active locks.</p></div></div>
   </section>
 </main>
 
@@ -404,6 +420,9 @@ const KATRA = [32.9910, 74.9320];
 const $ = s => document.querySelector(s);
 
 /* ---------------- infra: toasts + timeouted fetch (§10.4) ---------------- */
+function handleAuthError(e) {  // expired/invalid staff session → back to sign-in
+  if (e?.status === 401) { toast("Session expired — please sign in again.", "err"); staffLogout(); }
+}
 function toast(msg, kind = "") {
   const el = document.createElement("div");
   el.className = "toast " + kind; el.textContent = msg;
@@ -431,6 +450,15 @@ async function fetchJSON(url, opts = {}, timeout = 10000) {
 /* ---------------- role gate: patient vs ER staff ---------------- */
 const urlRole = new URLSearchParams(location.search).get("role");
 let ROLE = urlRole || sessionStorage.getItem("prana-role") || null;
+let authToken = sessionStorage.getItem("prana-token") || null;   // ER staff session (server-verified)
+let staffHid = sessionStorage.getItem("prana-staff-hid") || null;
+
+function applyAuthState() {  // staff panels unlock only with a server-issued token
+  const authed = !!authToken;
+  $("#loginCard").classList.toggle("hidden", authed);
+  $("#dashPanels").classList.toggle("hidden", !authed);
+  $("#logoutBtn").classList.toggle("hidden", !authed);
+}
 
 function applyRole(role) {
   ROLE = role;
@@ -445,6 +473,7 @@ function applyRole(role) {
   $("#roleChip").textContent = role === "hospital" ? "🏥 ER Staff"
     : role === "patient" ? "🧑 Patient" : "";
   $("#roleChip").classList.toggle("hidden", !role);
+  applyAuthState();
 }
 document.querySelectorAll("[data-role]").forEach(b =>
   b.addEventListener("click", () => applyRole(b.dataset.role)));
@@ -694,11 +723,41 @@ async function loadHospitalPickers() {  // dashboard must work without running a
     window.__hospitalIndex = window.__hospitalIndex || {};
     hs.forEach(h => window.__hospitalIndex[h.hospital_id] = h);
     hs.filter(h => h.type === "TERTIARY" || h.type === "DISTRICT")
-      .forEach(h => $("#dashHosp").add(new Option(h.name, h.hospital_id)));
+      .forEach(h => { $("#dashHosp").add(new Option(h.name, h.hospital_id));
+                      $("#loginHosp").add(new Option(h.name, h.hospital_id)); });
     hs.forEach(h => $("#visionHosp").add(new Option(h.name, h.hospital_id)));
+    if (staffHid) $("#dashHosp").value = staffHid;
   } catch (e) { toast("Could not load hospital list: " + e.message, "err"); }
 }
 loadHospitalPickers();
+
+/* ---------------- staff sign-in / sign-out ---------------- */
+$("#loginBtn").addEventListener("click", async () => {
+  $("#loginBtn").disabled = true;
+  try {
+    const r = await fetchJSON(`${API}/api/auth/login`, { method: "POST",
+      body: JSON.stringify({ username: $("#loginUser").value.trim(),
+                             password: $("#loginPass").value }) });
+    authToken = r.token;
+    staffHid = $("#loginHosp").value || null;
+    sessionStorage.setItem("prana-token", authToken);
+    sessionStorage.setItem("prana-staff-hid", staffHid || "");
+    $("#loginPass").value = "";
+    applyAuthState();
+    if (staffHid) { $("#dashHosp").value = staffHid; connectWS(staffHid); }
+    toast(`Signed in as ${r.display_name}.`, "ok");
+  } catch (e) { toast("Sign-in failed: " + e.message, "err"); }
+  finally { $("#loginBtn").disabled = false; }
+});
+function staffLogout() {
+  authToken = null; staffHid = null; wsHid = null;
+  sessionStorage.removeItem("prana-token");
+  sessionStorage.removeItem("prana-staff-hid");
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  setDot(""); renderLocks([]); applyAuthState();
+}
+$("#logoutBtn").addEventListener("click", staffLogout);
+function authHeaders() { return authToken ? { Authorization: `Bearer ${authToken}` } : {}; }
 
 function setDot(cls) { $("#wsDot").className = "dot " + cls; }
 
@@ -707,12 +766,17 @@ function connectWS(hid) {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   wsHid = hid;
   setDot("wait");
-  ws = new WebSocket(`${WS_BASE}/ws/hospital/${hid}`);
+  ws = new WebSocket(`${WS_BASE}/ws/hospital/${hid}${authToken ? `?token=${encodeURIComponent(authToken)}` : ""}`);
   ws.onopen = () => { setDot("ok"); toast("Connected to ER channel.", "ok"); };
   ws.onmessage = ev => handleEvent(JSON.parse(ev.data));
-  ws.onclose = () => {
+  ws.onclose = ev => {
     setDot("err");
     ws = null;  // cleared so connectWS's guard doesn't skip the retry
+    if (ev.code === 4401) {  // staff session rejected server-side
+      toast("Staff session invalid — sign in again.", "err");
+      staffLogout();
+      return;
+    }
     if (wsHid) wsRetry = setTimeout(() => connectWS(wsHid), 2000);  // auto-reconnect (§10.2)
   };
 }
@@ -754,9 +818,10 @@ function renderLocks(locks) {
 }
 window.lockAct = async function (id, act) {
   try {
-    const r = await fetchJSON(`${API}/api/locks/${id}/${act}`, { method: "POST" });
+    const r = await fetchJSON(`${API}/api/locks/${id}/${act}`, { method: "POST",
+      headers: authHeaders() });
     toast(`Lock ${r.status} — free beds: ${r.free_icu_beds}`, "ok");
-  } catch (e) { toast(e.message, "err"); }
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
 };
 
 function sosCard(d) {
@@ -810,7 +875,8 @@ function handleEvent(msg) {
 }
 async function refreshLocks() {
   if (!wsHid) return;
-  try { renderLocks(await fetchJSON(`${API}/api/locks?hospital_id=${wsHid}`)); } catch { }
+  try { renderLocks(await fetchJSON(`${API}/api/locks?hospital_id=${wsHid}`,
+    { headers: authHeaders() })); } catch { }
 }
 
 /* ---------------- webcam / vision modal (§10.3) ---------------- */
@@ -825,7 +891,8 @@ async function sendFrame(dataUrl) {
   const hospital_id = $("#visionHosp").value || null;
   try {
     const r = await fetchJSON(`${API}/api/vision/crowd-count`,
-      { method: "POST", body: JSON.stringify({ hospital_id, image_base64: dataUrl }) }, 20000);
+      { method: "POST", headers: authHeaders(),
+        body: JSON.stringify({ hospital_id, image_base64: dataUrl }) }, 20000);
     $("#visionResult").classList.remove("hidden");
     $("#visionResult").innerHTML = `
       <p><b style="font-size:1.3rem">${r.person_count}</b> people · ER wait ~${r.estimated_er_wait_min} min

@@ -9,6 +9,7 @@ network calls and holds no async logic; main.py serializes all mutations.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import random
 from datetime import datetime, timezone
@@ -269,6 +270,23 @@ ABHA_RECORDS: dict[str, dict] = {
         "conditions": ["COPD"], "allergies": ["Sulfa drugs"],
         "medications": ["Tiotropium inhaler"],
     },
+}
+
+# ------------------------------------------------------- ER staff accounts (prototype auth)
+# Demo credentials live here and are set via env; production would use the facility's
+# identity provider / ABDM IDs. Passwords are PBKDF2-hashed at import, never stored raw.
+
+_STAFF_SALT = os.getenv("STAFF_SALT", "prana-demo-salt-v1")
+
+
+def pw_hash(password: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), _STAFF_SALT.encode(),
+                               120_000).hex()
+
+
+STAFF_ACCOUNTS: dict[str, dict] = {
+    "staff": {"password_hash": pw_hash(os.getenv("STAFF_PASSWORD", "prana123")),
+              "display_name": "ER Staff"},
 }
 
 # ------------------------------------------------------------------ in-memory state (§8)

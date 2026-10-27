@@ -9,17 +9,19 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import logging
 import math
 import os
 import re
+import secrets
 from contextlib import asynccontextmanager
 from datetime import timedelta, timezone
 from typing import Literal, Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -42,6 +44,10 @@ logging.basicConfig(level=logging.INFO, format="%(name)s | %(levelname)s | %(mes
 log = logging.getLogger("prana.main")
 
 STATE_LOCK = asyncio.Lock()  # serializes every lock/bed mutation (§9.4)
+# Session-signing secret. Regenerated per process unless AUTH_SECRET is pinned, so staff
+# sessions expire on backend restart — acceptable for the in-memory prototype (§8).
+AUTH_SECRET = os.getenv("AUTH_SECRET") or secrets.token_hex(32)
+AUTH_TTL_SECONDS = int(os.getenv("AUTH_TTL_SECONDS", str(12 * 3600)))
 
 
 # ------------------------------------------------------------------ request models (§8)
@@ -117,6 +123,62 @@ class VisionRequest(BaseModel):
     image_base64: str
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+# ----------------------------------------------------- ER staff auth (prototype, stdlib)
+# HMAC-signed expiring token, PBKDF2 password check — zero new dependencies (R-01).
+
+def _b64u(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _b64u_dec(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _make_token(username: str) -> str:
+    payload = _b64u(json.dumps({"sub": username,
+                                "exp": int(hd.now_utc().timestamp()) + AUTH_TTL_SECONDS}).encode())
+    sig = _b64u(hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).digest())
+    return f"{payload}.{sig}"
+
+
+def _verify_token(token: str) -> Optional[dict]:
+    try:
+        payload, sig = token.split(".")
+        want = _b64u(hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, want):
+            return None
+        data = json.loads(_b64u_dec(payload))
+        if data.get("exp", 0) < int(hd.now_utc().timestamp()):
+            return None
+        return data
+    except Exception:
+        return None
+
+
+def _token_from_request(request: Request) -> str:
+    auth = request.headers.get("Authorization", "")
+    return auth[7:].strip() if auth.startswith("Bearer ") else request.query_params.get("token", "")
+
+
+def _staff_identity(token: str) -> Optional[dict]:
+    creds = _verify_token(token)
+    if creds and creds.get("sub") in hd.STAFF_ACCOUNTS:
+        return creds
+    return None
+
+
+async def require_staff(request: Request) -> dict:
+    creds = _staff_identity(_token_from_request(request))
+    if creds is None:
+        raise ApiError(401, "UNAUTHORIZED", "ER staff sign-in required")
+    return creds
+
+
 # ------------------------------------------------------------------- error envelope (§7.1)
 
 class ApiError(HTTPException):
@@ -129,8 +191,9 @@ def _envelope(code: str, message: str, details: dict) -> dict:
     return {"error": {"code": code, "message": message, "details": details}}
 
 
-_STATUS_TO_CODE = {400: "VALIDATION_ERROR", 404: "NOT_FOUND", 409: "LOCK_CONFLICT",
-                   410: "LOCK_EXPIRED", 422: "VALIDATION_ERROR", 500: "INTERNAL_ERROR"}
+_STATUS_TO_CODE = {400: "VALIDATION_ERROR", 401: "UNAUTHORIZED", 404: "NOT_FOUND",
+                   409: "LOCK_CONFLICT", 410: "LOCK_EXPIRED", 422: "VALIDATION_ERROR",
+                   500: "INTERNAL_ERROR"}
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -666,18 +729,37 @@ async def sos_dispatch(req: DispatchRequest):
     return await _create_lock(req.hospital_id, req.patient, req.triage, req.origin, req.eta_min)
 
 
+@app.post("/api/auth/login")
+async def auth_login(req: LoginRequest):
+    acct = hd.STAFF_ACCOUNTS.get(req.username)
+    if acct and hmac.compare_digest(acct["password_hash"], hd.pw_hash(req.password)):
+        log.info("auth | login | user=%s", req.username)
+        return {"token": _make_token(req.username), "username": req.username,
+                "display_name": acct["display_name"], "expires_in": AUTH_TTL_SECONDS}
+    log.warning("auth | login_failed | user=%s", req.username)
+    raise ApiError(401, "UNAUTHORIZED", "Invalid username or password")
+
+
+@app.get("/api/auth/me")
+async def auth_me(creds: dict = Depends(require_staff)):
+    acct = hd.STAFF_ACCOUNTS[creds["sub"]]
+    return {"username": creds["sub"], "display_name": acct["display_name"],
+            "expires_at": creds["exp"]}
+
+
 @app.post("/api/locks/{lock_id}/confirm")
-async def lock_confirm(lock_id: str):
+async def lock_confirm(lock_id: str, creds: dict = Depends(require_staff)):
     return await _finish_lock(lock_id, "confirm")
 
 
 @app.post("/api/locks/{lock_id}/release")
-async def lock_release(lock_id: str):
+async def lock_release(lock_id: str, creds: dict = Depends(require_staff)):
     return await _finish_lock(lock_id, "release")
 
 
 @app.get("/api/locks")
-async def list_locks(hospital_id: Optional[str] = None):
+async def list_locks(hospital_id: Optional[str] = None,
+                     creds: dict = Depends(require_staff)):
     now = hd.iso(hd.now_utc())
     return [l.model_dump() for l in hd.LOCKS.values()
             if l.status == "HELD" and l.expires_at > now
@@ -721,8 +803,8 @@ async def predict_beds(hospital_id: str):
             "method": out["method"], "features_used": feats}
 
 
-@app.post("/api/vision/crowd-count")  # §7.10
-async def vision_crowd_count(req: VisionRequest):
+@app.post("/api/vision/crowd-count")  # §7.10 — ER staff only (browser-captured frames, R-03)
+async def vision_crowd_count(req: VisionRequest, creds: dict = Depends(require_staff)):
     payload = req.image_base64
     if ";base64," in payload:
         payload = payload.split(";base64,", 1)[1]
@@ -838,11 +920,14 @@ async def abha_summary(abha_id: str):
     return abha_bundle(abha_id)
 
 
-@app.websocket("/ws/hospital/{hospital_id}")  # §7.13
+@app.websocket("/ws/hospital/{hospital_id}")  # §7.13 — staff token required (?token=…)
 async def hospital_ws(ws: WebSocket, hospital_id: str):
     h = hd.get_hospital(hospital_id)
     if h is None:
         await ws.close(code=4404)
+        return
+    if _staff_identity(ws.query_params.get("token", "")) is None:
+        await ws.close(code=4401)
         return
     await ws.accept()
     DASH.connect(hospital_id, ws)
