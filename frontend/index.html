@@ -184,30 +184,50 @@
   footer{color:var(--mut);text-align:center;font-size:.74rem;padding:22px;line-height:1.7;
          border-top:1px solid var(--line);margin-top:24px;background:rgba(255,255,255,.6)}
   .hidden{display:none!important}
-  /* role gate: patients and staff see only their own world */
-  #roleGate .gate{max-width:640px;text-align:center}
-  .gate h2{margin:14px 0 4px;font-size:1.5rem;letter-spacing:-.01em}
-  .gate > p{color:var(--mut);font-size:.9rem;margin:0 0 18px}
-  .gate-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
-  .gate-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;
-        cursor:pointer;font-family:inherit;box-shadow:var(--shadow-sm);transition:.15s;
-        display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-  .gate-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
-  .gate-card .g-ico{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;
-        font-size:1.5rem}
-  .gate-card.patient .g-ico{background:var(--red-soft);box-shadow:0 4px 14px rgba(225,29,72,.22)}
-  .gate-card.staff .g-ico{background:var(--blue-soft);box-shadow:0 4px 14px rgba(37,99,235,.22)}
-  .gate-card b{font-size:1.02rem;letter-spacing:-.01em}
-  .gate-card p{margin:0;color:var(--mut);font-size:.84rem;line-height:1.55}
-  .gate-card .go{margin-top:auto;font-weight:700;font-size:.85rem}
-  .gate-card.patient .go{color:var(--red-ink)}
-  .gate-card.staff .go{color:var(--blue-ink)}
-  .gate-note{margin-top:16px;color:var(--faint);font-size:.78rem}
+  /* roles: default patient; switching lives inside the ☰ menu drawer */
   .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
         border:none;font-weight:700}
   body[data-role="patient"] .role-chip{background:linear-gradient(135deg,#e11d48,#f43f5e)}
   body[data-role="hospital"] .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue))}
-  @media (max-width:520px){.gate-cards{grid-template-columns:1fr}}
+  #menuBtn{font-size:1.05rem;padding:9px 12px}
+  .menu-role{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 16px}
+  .menu-link{display:block;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);
+        background:var(--card2);border-radius:11px;margin-bottom:8px;font-weight:600;
+        cursor:pointer;font-size:.92rem;font-family:inherit;color:var(--txt);transition:.15s}
+  .menu-link:hover{background:var(--blue-soft);transform:translateX(2px)}
+  /* patient sub-tabs + entry cards */
+  .subtabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);
+        border-radius:13px;padding:5px;margin-bottom:14px;box-shadow:var(--shadow-sm);
+        overflow-x:auto}
+  .subtab{border:none;background:transparent;color:var(--mut);border-radius:9px;
+        padding:8px 15px;font-weight:600;font-size:.87rem;cursor:pointer;white-space:nowrap;
+        font-family:inherit}
+  .subtab.active{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
+        box-shadow:0 3px 10px rgba(13,148,136,.3)}
+  .entry-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .entry-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;
+        cursor:pointer;font-family:inherit;box-shadow:var(--shadow-sm);transition:.15s;
+        display:flex;flex-direction:column;gap:7px;align-items:flex-start;text-align:left}
+  .entry-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+  .entry-card .g-ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;
+        font-size:1.4rem}
+  .entry-card.emergency .g-ico{background:var(--red-soft);box-shadow:0 4px 14px rgba(225,29,72,.22)}
+  .entry-card.routine .g-ico{background:var(--blue-soft);box-shadow:0 4px 14px rgba(37,99,235,.22)}
+  .entry-card b{font-size:.98rem;letter-spacing:-.01em}
+  .entry-card p{margin:0;color:var(--mut);font-size:.8rem;line-height:1.5}
+  .status-pill{display:inline-block;border-radius:99px;padding:3px 11px;font-size:.72rem;
+        font-weight:700;letter-spacing:.02em}
+  .st-BOOKED{background:var(--amber-soft);color:var(--amber-ink)}
+  .st-CHECKED_IN{background:var(--blue-soft);color:var(--blue-ink)}
+  .st-COMPLETED{background:var(--green-soft);color:var(--green-ink)}
+  .st-PAID{background:var(--green-soft);color:var(--green-ink)}
+  .st-UNPAID{background:var(--red-soft);color:var(--red-ink)}
+  .st-CANCELLED{background:#eef1f6;color:var(--faint)}
+  .dep-chip,.slot-chip{cursor:pointer;font-size:.8rem;font-weight:700}
+  .dep-chip:hover,.slot-chip:hover{border-color:var(--teal)}
+  .dep-chip.sel,.slot-chip.sel{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .slot-chip:disabled{opacity:.4;cursor:not-allowed}
+  @media (max-width:520px){.entry-cards{grid-template-columns:1fr}}
   @media (max-width:480px){
     .bars{grid-template-columns:repeat(2,1fr)}
     .gauge{grid-template-columns:repeat(3,1fr)}
@@ -230,9 +250,9 @@
   </div>
   <nav>
     <span class="chip role-chip" id="roleChip"></span>
-    <button class="btn ghost" id="switchRole">Switch role</button>
     <button class="btn ghost" id="openWebcam">📷 ER Vision</button>
     <button class="btn ghost" id="openSms">📶 SMS mode</button>
+    <button class="btn ghost" id="menuBtn" title="Menu">☰</button>
   </nav>
 </header>
 
@@ -252,7 +272,24 @@
   </section>
   <!-- ============================== PATIENT ============================== -->
   <section id="tab-patient">
-    <div class="card">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="home">🏠 Home</button>
+      <button class="subtab" data-sub="appts">📅 Appointments</button>
+      <button class="subtab" data-sub="records">🗂 My records</button>
+    </div>
+
+    <div id="sub-home">
+      <div class="entry-cards">
+        <button class="entry-card emergency" id="entryEmergency">
+          <span class="g-ico">🚨</span><b>Emergency help</b>
+          <p>Triage symptoms, find the right hospital, lock an ICU bed — now.</p>
+        </button>
+        <button class="entry-card routine" id="entryAppts">
+          <span class="g-ico">📅</span><b>Book an appointment</b>
+          <p>Routine OPD visit: pick hospital, department and slot; check in with your token.</p>
+        </button>
+      </div>
+      <div class="card" id="emgCard">
       <h3>Describe the emergency</h3>
       <div class="row">
         <div>
@@ -290,6 +327,50 @@
       <div id="dispatchSection"></div>
       <div id="greenSection"></div>
     </div>
+    </div><!-- /sub-home -->
+
+    <div id="sub-appts" class="hidden">
+      <div class="card">
+        <h3>Book an OPD appointment</h3>
+        <label>Hospital / facility</label>
+        <select id="bkHosp"></select>
+        <label>Department</label>
+        <div class="chips" id="bkDepts"><span class="excl">Loading…</span></div>
+        <label>Date</label>
+        <input type="date" id="bkDate">
+        <label>Available slots</label>
+        <div class="chips" id="bkSlots"><span class="excl">Choose a department first.</span></div>
+        <div class="row">
+          <div><label>Your name</label><input id="bkName" placeholder="Full name"></div>
+          <div><label>Phone (10 digits)</label><input id="bkPhone" maxlength="10" placeholder="98765xxxxx"></div>
+        </div>
+        <div class="row">
+          <div><label>Age</label><input id="bkAge" type="number" min="0" max="120"></div>
+          <div><label>Sex</label><select id="bkSex"><option value="">—</option><option value="M">Male</option><option value="F">Female</option><option value="Other">Other</option></select></div>
+          <div><label>ABHA ID (optional)
+            <button class="btn ghost" id="bkDemoAbha" type="button" style="padding:1px 8px;font-size:.68rem">use demo</button>
+          </label><input id="bkAbha" placeholder="91-1234-5678-9012"></div>
+        </div>
+        <label>Reason for visit</label>
+        <input id="bkReason" placeholder="e.g. BP review, knee pain">
+        <div style="margin-top:14px"><button class="btn primary" id="bkBtn">📅 Book appointment</button></div>
+      </div>
+      <div id="bkTicket" class="hidden"></div>
+    </div>
+
+    <div id="sub-records" class="hidden">
+      <div class="card">
+        <h3>My visits &amp; bills</h3>
+        <label>Phone number used while booking</label>
+        <div class="row">
+          <div><input id="recPhone" maxlength="10" placeholder="98765xxxxx"></div>
+          <div style="flex:0;display:flex;align-items:flex-end">
+            <button class="btn" id="recBtn">Look up</button>
+          </div>
+        </div>
+      </div>
+      <div id="recResult" class="hidden"></div>
+    </div>
   </section>
 
   <!-- ============================== DASHBOARD ============================== -->
@@ -308,6 +389,11 @@
          Prototype-only auth; production would use the facility identity provider.</p>
     </div>
     <div id="dashPanels" class="hidden">
+      <div class="subtabs">
+        <button class="subtab active" data-dsub="er">🚨 ER board</button>
+        <button class="subtab" data-dsub="clinic">🗓 Clinic desk</button>
+      </div>
+      <div id="erBoard">
       <div class="card">
         <h3><span class="dot" id="wsDot"></span>Hospital ER Command Dashboard</h3>
         <div class="row">
@@ -336,6 +422,19 @@
       </div>
       <div id="sosList"></div>
       <div class="card"><h3>Active bed locks</h3><div id="lockList"><p class="excl">No active locks.</p></div></div>
+      </div><!-- /erBoard -->
+      <div id="clinicDesk" class="hidden">
+        <div class="card">
+          <h3>Appointments day sheet</h3>
+          <div class="row">
+            <div><label>Date</label><input type="date" id="cdDate"></div>
+            <div style="flex:0;display:flex;align-items:flex-end">
+              <button class="btn" id="cdLoad">Load</button>
+            </div>
+          </div>
+        </div>
+        <div id="cdList"><p class="excl card">Pick a date and load.</p></div>
+      </div>
     </div>
   </section>
 </main>
@@ -376,28 +475,57 @@
   </div>
 </div>
 
-<!-- ============================== ROLE GATE ============================== -->
-<div class="overlay open" id="roleGate">
-  <div class="modal gate">
-    <div class="logo" style="margin:0 auto">✚</div>
-    <h2>Who's using Prana AI?</h2>
-    <p>Each role sees only its own tools — nothing extra on screen when seconds matter.</p>
-    <div class="gate-cards">
-      <button class="gate-card patient" data-role="patient">
-        <span class="g-ico">🚑</span>
-        <b>I'm a patient / family member</b>
-        <p>Describe symptoms by voice or text, find the right hospital, and lock an ICU bed — even over SMS.</p>
-        <span class="go">Enter Patient View →</span>
-      </button>
-      <button class="gate-card staff" data-role="hospital">
-        <span class="g-ico">🏥</span>
-        <b>Hospital ER staff</b>
-        <p>Live SOS alerts with ABHA summaries, bed soft-locks, 60-min ICU forecasts and crowd counting.</p>
-        <span class="go">Open ER Dashboard →</span>
-      </button>
+<!-- ============================== MENU DRAWER ============================== -->
+<div class="overlay" id="menuDrawer">
+  <div class="modal" style="max-width:420px">
+    <h3>☰ Menu</h3>
+    <div class="menu-role">
+      <span class="chip">Current view: <b id="menuRole">—</b></span>
     </div>
-    <p class="gate-note">💡 Tip: open this page on a second device and pick the other role — the ER dashboard is meant for the hospital desk.
-      Direct links: <code>?role=patient</code> / <code>?role=hospital</code></p>
+    <div class="menu-links">
+      <button class="menu-link" data-role="patient">🧑 Switch to Patient view</button>
+      <button class="menu-link" data-role="hospital">🏥 Switch to ER / Clinic staff</button>
+    </div>
+    <div class="menu-links">
+      <button class="menu-link" id="mEmergency">🚨 Emergency mode</button>
+      <button class="menu-link" id="mAppts">📅 Book an appointment</button>
+      <button class="menu-link" id="mRecords">🗂 My visits &amp; bills</button>
+      <button class="menu-link" id="mSms">📶 SMS / offline mode</button>
+    </div>
+    <div style="text-align:right;margin-top:6px"><button class="btn ghost" data-close>Close</button></div>
+  </div>
+</div>
+
+<!-- ============================== COMPLETE VISIT MODAL ============================== -->
+<div class="overlay" id="completeModal">
+  <div class="modal">
+    <h3>🩺 Complete visit &amp; generate bill</h3>
+    <label>Diagnosis (required)</label>
+    <input id="cvDiag" placeholder="e.g. Hypertension, controlled">
+    <label>Consultation notes</label>
+    <textarea id="cvNotes" style="min-height:64px" placeholder="Clinical notes…"></textarea>
+    <label>Prescriptions (comma-separated)</label>
+    <input id="cvRx" placeholder="Amlodipine 5 mg, Paracetamol 650 mg">
+    <label>Follow-up date (optional)</label>
+    <input type="date" id="cvFu">
+    <p class="excl">Consultation fee is billed automatically; adding prescriptions adds the pharmacy line.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="cvSubmit">Finish &amp; bill</button>
+      <button class="btn ghost" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================== PAYMENT MODAL ============================== -->
+<div class="overlay" id="payModal">
+  <div class="modal" style="max-width:360px">
+    <h3>💳 Collect payment</h3>
+    <div class="chips">
+      <button class="btn" onclick="doPay('cash')">💵 Cash</button>
+      <button class="btn" onclick="doPay('upi')">📱 UPI</button>
+      <button class="btn" onclick="doPay('card')">💳 Card</button>
+    </div>
+    <div style="text-align:right;margin-top:10px"><button class="btn ghost" data-close>Cancel</button></div>
   </div>
 </div>
 
@@ -447,9 +575,9 @@ async function fetchJSON(url, opts = {}, timeout = 10000) {
   } finally { clearTimeout(t); }
 }
 
-/* ---------------- role gate: patient vs ER staff ---------------- */
+/* ---------------- roles: patient is the default; switch via ☰ menu ---------------- */
 const urlRole = new URLSearchParams(location.search).get("role");
-let ROLE = urlRole || sessionStorage.getItem("prana-role") || null;
+let ROLE = urlRole || sessionStorage.getItem("prana-role") || "patient";
 let authToken = sessionStorage.getItem("prana-token") || null;   // ER staff session (server-verified)
 let staffHid = sessionStorage.getItem("prana-staff-hid") || null;
 
@@ -462,22 +590,21 @@ function applyAuthState() {  // staff panels unlock only with a server-issued to
 
 function applyRole(role) {
   ROLE = role;
-  if (role) sessionStorage.setItem("prana-role", role);
-  else sessionStorage.removeItem("prana-role");
-  document.body.dataset.role = role || "none";
-  $("#roleGate").classList.toggle("open", !role);
+  sessionStorage.setItem("prana-role", role);
+  document.body.dataset.role = role;
   $("#tab-patient").classList.toggle("hidden", role !== "patient");
   $("#tab-dash").classList.toggle("hidden", role !== "hospital");
   $("#openWebcam").classList.toggle("hidden", role !== "hospital");  // ER crowd vision is staff-side
   $("#openSms").classList.toggle("hidden", role !== "patient");      // offline SMS packet is patient-side
-  $("#roleChip").textContent = role === "hospital" ? "🏥 ER Staff"
-    : role === "patient" ? "🧑 Patient" : "";
-  $("#roleChip").classList.toggle("hidden", !role);
+  $("#roleChip").textContent = role === "hospital" ? "🏥 ER Staff" : "🧑 Patient";
+  $("#menuRole").textContent = role === "hospital" ? "ER / Clinic staff" : "Patient";
   applyAuthState();
 }
 document.querySelectorAll("[data-role]").forEach(b =>
-  b.addEventListener("click", () => applyRole(b.dataset.role)));
-$("#switchRole").addEventListener("click", () => applyRole(null));
+  b.addEventListener("click", () => {
+    applyRole(b.dataset.role);
+    b.closest(".overlay")?.classList.remove("open");
+  }));
 applyRole(ROLE);
 
 /* ---------------- modals ---------------- */
@@ -489,6 +616,28 @@ $("#openWebcam").addEventListener("click", () => {
   openModal("#webcamModal");
 });
 $("#openSms").addEventListener("click", () => openModal("#smsModal"));
+$("#menuBtn").addEventListener("click", () => openModal("#menuDrawer"));
+$("#mEmergency").addEventListener("click", () => {
+  applyRole("patient");
+  document.querySelector('.subtab[data-sub="home"]')?.click();
+  $("#menuDrawer").classList.remove("open");
+  $("#emgCard").scrollIntoView({ behavior: "smooth" });
+});
+$("#mAppts").addEventListener("click", () => {
+  applyRole("patient");
+  document.querySelector('.subtab[data-sub="appts"]')?.click();
+  $("#menuDrawer").classList.remove("open");
+});
+$("#mRecords").addEventListener("click", () => {
+  applyRole("patient");
+  document.querySelector('.subtab[data-sub="records"]')?.click();
+  $("#menuDrawer").classList.remove("open");
+});
+$("#mSms").addEventListener("click", () => {
+  applyRole("patient");
+  $("#menuDrawer").classList.remove("open");
+  openModal("#smsModal");
+});
 
 /* ---------------- voice input (Web Speech API) ---------------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -952,6 +1101,175 @@ $("#smsSend").addEventListener("click", async () => {
       <details><summary>Full response (JSON)</summary><pre>${JSON.stringify(r, null, 1)}</pre></details>`;
   } catch (e) { toast("SMS simulation failed: " + e.message, "err"); }
 });
+
+/* ---------------- patient sub-tabs ---------------- */
+document.querySelectorAll(".subtab[data-sub]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".subtab[data-sub]").forEach(x => x.classList.toggle("active", x === b));
+  ["home", "appts", "records"].forEach(s => $(`#sub-${s}`).classList.toggle("hidden", s !== b.dataset.sub));
+  if (b.dataset.sub === "appts") initBooking();
+}));
+$("#entryEmergency").addEventListener("click", () =>
+  $("#emgCard").scrollIntoView({ behavior: "smooth", block: "start" }));
+$("#entryAppts").addEventListener("click", () =>
+  document.querySelector('.subtab[data-sub="appts"]').click());
+
+/* ---------------- OPD booking (clinic module) ---------------- */
+let bkDept = null, bkSlot = null;
+async function initBooking() {
+  if (!$("#bkHosp").options.length) {
+    try {
+      const hs = await fetchJSON(`${API}/api/hospitals`);
+      hs.forEach(h => $("#bkHosp").add(new Option(h.name, h.hospital_id)));
+      $("#bkDate").value = new Date().toLocaleDateString("en-CA");
+      const meta = await fetchJSON(`${API}/api/clinic/meta`);
+      $("#bkDepts").innerHTML = meta.departments.map(d =>
+        `<button type="button" class="chip dep-chip" data-dept="${esc(d.name)}">${esc(d.name)} · ₹${d.consult_fee_inr}</button>`).join("");
+      document.querySelectorAll(".dep-chip").forEach(c => c.addEventListener("click", () => {
+        bkDept = c.dataset.dept; bkSlot = null;
+        document.querySelectorAll(".dep-chip").forEach(x => x.classList.remove("sel"));
+        c.classList.add("sel");
+        loadSlots();
+      }));
+    } catch (e) { toast("Could not load booking options: " + e.message, "err"); return; }
+  }
+  loadSlots();
+}
+async function loadSlots() {
+  const hid = $("#bkHosp").value, date = $("#bkDate").value;
+  if (!bkDept || !hid || !date) return;
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/availability?hospital_id=${hid}&department=${encodeURIComponent(bkDept)}&date=${date}`);
+    $("#bkSlots").innerHTML = Object.entries(r.free).map(([s, n]) =>
+      `<button type="button" class="chip slot-chip" data-slot="${s}" ${n ? "" : "disabled"}>${s}${n ? "" : " · full"}</button>`).join("");
+    document.querySelectorAll(".slot-chip").forEach(c => c.addEventListener("click", () => {
+      bkSlot = c.dataset.slot;
+      document.querySelectorAll(".slot-chip").forEach(x => x.classList.remove("sel"));
+      c.classList.add("sel");
+    }));
+  } catch (e) { $("#bkSlots").innerHTML = "<span class='excl'>Could not load slots.</span>"; }
+}
+$("#bkHosp").addEventListener("change", loadSlots);
+$("#bkDate").addEventListener("change", loadSlots);
+$("#bkDemoAbha").addEventListener("click", () => { $("#bkAbha").value = "91-1234-5678-9012"; });
+$("#bkBtn").addEventListener("click", async () => {
+  const body = { name: $("#bkName").value.trim(), phone: $("#bkPhone").value.trim(),
+    hospital_id: $("#bkHosp").value, department: bkDept, date: $("#bkDate").value,
+    slot: bkSlot, reason: $("#bkReason").value.trim() };
+  if (!body.name || !/^\d{10}$/.test(body.phone) || !body.department || !body.slot) {
+    toast("Fill your name, a 10-digit phone, department and a free slot.", "err"); return;
+  }
+  if ($("#bkAge").value) body.age = +$("#bkAge").value;
+  if ($("#bkSex").value) body.sex = $("#bkSex").value;
+  if ($("#bkAbha").value) body.abha_id = $("#bkAbha").value.trim();
+  $("#bkBtn").disabled = true;
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/appointments`, { method: "POST", body: JSON.stringify(body) });
+    const a = r.appointment, h = (window.__hospitalIndex || {})[a.hospital_id];
+    $("#bkTicket").classList.remove("hidden");
+    $("#bkTicket").innerHTML = `<div class="card"><h3>✅ Appointment confirmed</h3>
+      <div class="token">${esc(a.appt_id)}</div>
+      <p class="excl" style="margin-top:12px">${esc(a.doctor)} · ${esc(a.department)} ·
+        ${esc(h ? h.name : a.hospital_id)}<br>${a.date} at ${a.slot} — show this ID at the
+        reception desk for check-in.</p></div>`;
+    $("#bkTicket").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    toast("Appointment booked — " + a.appt_id, "ok");
+  } catch (e) { toast("Booking failed: " + e.message, "err"); }
+  finally { $("#bkBtn").disabled = false; }
+});
+
+/* ---------------- my visits & bills (phone lookup, no login) ---------------- */
+$("#recBtn").addEventListener("click", async () => {
+  const ph = $("#recPhone").value.trim();
+  if (!/^\d{10}$/.test(ph)) { toast("Enter the 10-digit phone number you booked with.", "err"); return; }
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/records/${ph}`);
+    $("#recResult").classList.remove("hidden");
+    $("#recResult").innerHTML = `<div class="card">
+      <h3>Visits for ${esc(r.patient.name)}</h3>
+      ${(r.appointments || []).map(a => `
+        <div class="hosp"><div class="top"><b>${a.date} ${a.slot} · ${esc(a.department)}</b>
+          <span class="status-pill st-${a.status}">${a.status.replace("_", " ")}</span></div>
+          <p class="excl" style="margin:6px 0 0">${esc(a.doctor)} · ${esc(a.hospital)}${a.reason ? " · " + esc(a.reason) : ""}</p>
+        </div>`).join("") || "<p class='excl'>No appointments yet.</p>"}
+      ${(r.bills || []).length ? `<h3 style="margin-top:16px">Bills</h3>` + r.bills.map(b => `
+        <div class="hosp"><div class="top"><b>${esc(b.bill_id)}</b>
+          <span class="status-pill st-${b.status}">${b.status}</span></div>
+          ${b.items.map(i => `<p class="excl" style="margin:5px 0 0">${esc(i.desc)} — ₹${i.amount_inr}</p>`).join("")}
+          <p style="font-weight:700;margin:8px 0 0">Total ₹${b.total_inr}${b.payment ? ` · paid via ${esc(b.payment.method)}` : ""}</p>
+        </div>`).join("") : ""}
+    </div>`;
+  } catch (e) { $("#recResult").classList.add("hidden"); toast(e.message, "err"); }
+});
+
+/* ---------------- staff clinic desk ---------------- */
+document.querySelectorAll(".subtab[data-dsub]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".subtab[data-dsub]").forEach(x => x.classList.toggle("active", x === b));
+  $("#erBoard").classList.toggle("hidden", b.dataset.dsub !== "er");
+  $("#clinicDesk").classList.toggle("hidden", b.dataset.dsub !== "clinic");
+  if (b.dataset.dsub === "clinic") loadDaySheet();
+}));
+$("#cdDate").value = new Date().toLocaleDateString("en-CA");
+$("#cdLoad").addEventListener("click", loadDaySheet);
+async function loadDaySheet() {
+  const hid = $("#dashHosp").value, date = $("#cdDate").value;
+  if (!hid || !date) return;
+  try {
+    const rows = await fetchJSON(`${API}/api/clinic/appointments?hospital_id=${hid}&date=${date}`,
+      { headers: authHeaders() });
+    $("#cdList").innerHTML = rows.length ? rows.map(a => {
+      let acts = "";
+      if (a.status === "BOOKED")
+        acts = `<button class="btn" onclick="checkinAppt('${a.appt_id}')">✔ Check in</button>`;
+      else if (a.status === "CHECKED_IN")
+        acts = `<button class="btn primary" onclick="openComplete('${a.appt_id}')">🩺 Complete visit</button>`;
+      else if (a.bill)
+        acts = `<span class="status-pill st-${a.bill.status}">₹${a.bill.total_inr} · ${a.bill.status}</span>
+          ${a.bill.status === "UNPAID" ? `<button class="btn green" onclick="payBill('${a.bill.bill_id}')">Collect payment</button>` : ""}`;
+      return `<div class="hosp"><div class="top"><b>${a.slot} · ${esc(a.patient_name)}</b>
+        <span class="status-pill st-${a.status}">${a.status.replace("_", " ")}</span></div>
+        <p class="excl" style="margin:6px 0">${esc(a.department)} · ${esc(a.doctor)} · 📞 ${esc(a.patient_phone)}${a.reason ? " · " + esc(a.reason) : ""}${a.bill ? ` · bill ${esc(a.bill.bill_id)}` : ""}</p>
+        ${acts ? `<div class="chips">${acts}</div>` : ""}</div>`;
+    }).join("") : "<p class='excl card'>No appointments for this date.</p>";
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
+}
+window.checkinAppt = async function (id) {
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/appointments/checkin`, { method: "POST",
+      headers: authHeaders(), body: JSON.stringify({ appt_id: id }) });
+    toast(`${r.appt_id} checked in.`, "ok"); loadDaySheet();
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
+};
+let completeApptId = null;
+window.openComplete = function (id) {
+  completeApptId = id;
+  $("#cvDiag").value = ""; $("#cvNotes").value = ""; $("#cvRx").value = ""; $("#cvFu").value = "";
+  openModal("#completeModal");
+};
+$("#cvSubmit").addEventListener("click", async () => {
+  const diag = $("#cvDiag").value.trim();
+  if (!diag) { toast("Diagnosis is required.", "err"); return; }
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/visits/complete`, { method: "POST",
+      headers: authHeaders(), body: JSON.stringify({ appt_id: completeApptId, diagnosis: diag,
+        notes: $("#cvNotes").value.trim(),
+        prescriptions: $("#cvRx").value.split(",").map(s => s.trim()).filter(Boolean),
+        follow_up_date: $("#cvFu").value || null }) });
+    $("#completeModal").classList.remove("open");
+    toast(`Visit completed — bill ${r.bill.bill_id} (₹${r.bill.total_inr}) generated.`, "ok");
+    loadDaySheet();
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
+});
+let payId = null;
+window.payBill = function (id) { payId = id; openModal("#payModal"); };
+window.doPay = async function (method) {
+  try {
+    const r = await fetchJSON(`${API}/api/clinic/bills/${payId}/pay`, { method: "POST",
+      headers: authHeaders(), body: JSON.stringify({ method }) });
+    $("#payModal").classList.remove("open");
+    toast(`₹${r.total_inr} collected via ${r.payment.method}.`, "ok");
+    loadDaySheet();
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
+};
 </script>
 </body>
 </html>

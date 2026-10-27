@@ -20,11 +20,20 @@ No `.env` is required. Optional overrides: `ENABLE_YOLO=false` (force HOG/heuris
 `LOCK_TTL_SECONDS=20` (short locks for testing expiry), `SEED=42` (demo determinism).
 After the first build everything runs offline (R-07); map tiles are the only online extra.
 
-The frontend opens with a role gate: patients get the intake flow directly (no login —
-seconds matter), while **ER staff sign in** to reach the command dashboard.
-Demo credentials: username `staff`, password `prana123` (override with `STAFF_PASSWORD`;
-sessions are HMAC-signed, 12 h TTL, invalidated by backend restarts). Staff-guarded
-endpoints: lock confirm/release, crowd vision, active-lock list, ER WebSocket.
+The frontend opens on the **patient view** by default (no login — seconds matter).
+The **☰ menu** (top right) switches to the **ER / Clinic staff** view, which requires
+sign-in. Demo credentials: username `staff`, password `prana123` (override with
+`STAFF_PASSWORD`; sessions are HMAC-signed, 12 h TTL, invalidated by backend restarts).
+Staff-guarded endpoints: lock confirm/release, crowd vision, active-lock list, ER
+WebSocket, and all clinic-desk operations (check-in, encounter completion, payments,
+patient registry).
+
+**Post-prototype scope (user-directed):** beyond emergency triage, the grid now covers
+routine care modeled on OpenEMR's workflow — patients book OPD appointments
+(`backend/clinic.py`: patient registry → appointment → front-desk check-in → encounter
+with fee sheet → invoice → payment). Patients track visits and bills by phone number
+under "My records"; staff manage the day sheet from the Clinic Desk tab. Direct links:
+`?role=patient` / `?role=hospital`.
 
 ---
 

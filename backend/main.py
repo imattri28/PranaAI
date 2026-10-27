@@ -27,6 +27,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import hospital_data as hd
+import clinic
 import ml_predictor as mp
 import vision_crowd as vc
 
@@ -38,7 +39,7 @@ WEATHER_SEVERITY = int(os.getenv("WEATHER_SEVERITY", "0"))
 WEIGHTS = {"travel": 0.35, "beds": 0.25, "equipment": 0.25, "er_wait": 0.15}  # §9.3 step 4
 ROAD_FACTOR = 1.35        # winding hill roads (§9.3)
 BASE_SPEED_KMH = 45.0     # ambulance on plains
-IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+IST = hd.IST
 
 logging.basicConfig(level=logging.INFO, format="%(name)s | %(levelname)s | %(message)s")
 log = logging.getLogger("prana.main")
@@ -676,6 +677,7 @@ async def _sim_loop() -> None:  # §9.5 pt.5: 30 s deterministic tick
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    clinic._seed()  # deterministic demo history (R-08): patients, visits, bills
     tasks = [asyncio.create_task(_sweeper()), asyncio.create_task(_sim_loop())]
     log.info("app | started | version=%s ttl=%s ollama=%s", VERSION, LOCK_TTL_SECONDS,
              bool(OLLAMA_URL))
@@ -918,6 +920,163 @@ async def sms_simulate(req: SmsRequest):
 @app.get("/api/abha/{abha_id}")  # §7.12
 async def abha_summary(abha_id: str):
     return abha_bundle(abha_id)
+
+
+# ------------------------------------------------- regular care / clinic (post-prototype)
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    phone: str = Field(..., min_length=10, max_length=15)
+    age: Optional[int] = Field(None, ge=0, le=120)
+    sex: Optional[str] = None
+    abha_id: Optional[str] = None
+
+
+class BookingRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    phone: str = Field(..., min_length=10, max_length=15)
+    age: Optional[int] = Field(None, ge=0, le=120)
+    sex: Optional[str] = None
+    abha_id: Optional[str] = None
+    hospital_id: str
+    department: str
+    date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    slot: str
+    reason: str = Field("", max_length=200)
+
+
+class CheckinRequest(BaseModel):
+    appt_id: str
+
+
+class CompleteVisitRequest(BaseModel):
+    appt_id: str
+    diagnosis: str = Field(..., min_length=1, max_length=200)
+    notes: str = Field("", max_length=500)
+    prescriptions: list[str] = Field(default_factory=list)
+    follow_up_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class PayRequest(BaseModel):
+    method: Literal["cash", "upi", "card"]
+
+
+def _clinic_error(exc: Exception) -> ApiError:
+    code = {"KeyError": "NOT_FOUND", "PermissionError": "VALIDATION_ERROR"}.get(
+        type(exc).__name__, "INTERNAL_ERROR")
+    msg = str(exc.args[0]) if exc.args else str(exc)
+    return ApiError(404 if code == "NOT_FOUND" else 422, code, msg)
+
+
+@app.get("/api/clinic/meta")  # departments, slots, doctors, fees — drives the booking UI
+async def clinic_meta():
+    return {"departments": [{"name": d, "doctor": clinic.DOCTORS[d],
+                             "consult_fee_inr": clinic.CONSULT_FEE[d]}
+                            for d in clinic.DEPARTMENTS],
+            "slots": clinic.SLOTS, "slot_capacity": clinic.SLOT_CAPACITY}
+
+
+@app.get("/api/clinic/availability")  # ?hospital_id&department&date -> free count per slot
+async def clinic_availability(hospital_id: str, department: str, date: str):
+    return {"hospital_id": hospital_id, "department": department, "date": date,
+            "free": clinic.slot_availability(hospital_id, department, date)}
+
+
+@app.post("/api/clinic/appointments")  # patient-facing: registers/updates + books in one call
+async def clinic_book(req: BookingRequest):
+    try:
+        p = clinic.register_patient(req.name, req.phone, req.age, req.sex, req.abha_id)
+        appt = clinic.book_appointment(p.patient_id, req.hospital_id, req.department,
+                                       req.date, req.slot, req.reason)
+    except (KeyError, PermissionError) as exc:
+        raise _clinic_error(exc)
+    return {"appointment": appt.model_dump(), "patient": p.model_dump()}
+
+
+@app.get("/api/clinic/appointments")  # staff: day sheet (?hospital_id&date) or patient list
+async def clinic_appointments(hospital_id: Optional[str] = None, date: Optional[str] = None,
+                              patient_id: Optional[str] = None):
+    out = []
+    for a in clinic.appointments(hospital_id,
+                                 date or (_today_ist() if hospital_id else None), patient_id):
+        d = a.model_dump()
+        p = clinic.PATIENTS.get(a.patient_id)
+        d["patient_name"] = p.name if p else a.patient_id
+        d["patient_phone"] = p.phone if p else ""
+        d["bill"] = next((b.model_dump() for b in clinic.bills(a.patient_id)
+                          if b.appt_id == a.appt_id), None)
+        out.append(d)
+    return out
+
+
+def _today_ist() -> str:
+    return hd.now_utc().astimezone(IST).strftime("%Y-%m-%d")
+
+
+@app.post("/api/clinic/appointments/checkin")  # staff: front-desk check-in
+async def clinic_checkin(req: CheckinRequest, creds: dict = Depends(require_staff)):
+    try:
+        return clinic.check_in(req.appt_id).model_dump()
+    except (KeyError, PermissionError) as exc:
+        raise _clinic_error(exc)
+
+
+@app.post("/api/clinic/visits/complete")  # staff: close encounter, auto-generate bill
+async def clinic_complete(req: CompleteVisitRequest, creds: dict = Depends(require_staff)):
+    try:
+        appt, bill = clinic.complete_visit(req.appt_id, req.diagnosis, req.notes,
+                                           [p for p in req.prescriptions if p.strip()],
+                                           req.follow_up_date)
+    except (KeyError, PermissionError) as exc:
+        raise _clinic_error(exc)
+    return {"appointment": appt.model_dump(), "bill": bill.model_dump()}
+
+
+@app.get("/api/clinic/bills")  # staff: all bills; patients use their token-less record view
+async def clinic_bills(patient_id: Optional[str] = None,
+                       creds: dict = Depends(require_staff)):
+    return [b.model_dump() for b in clinic.bills(patient_id)]
+
+
+@app.post("/api/clinic/bills/{bill_id}/pay")  # staff: collect payment
+async def clinic_pay(bill_id: str, req: PayRequest, creds: dict = Depends(require_staff)):
+    try:
+        return clinic.pay_bill(bill_id, req.method).model_dump()
+    except (KeyError, PermissionError) as exc:
+        raise _clinic_error(exc)
+
+
+@app.get("/api/clinic/patients")  # staff: search registry
+async def clinic_patients(q: Optional[str] = None, creds: dict = Depends(require_staff)):
+    return [p.model_dump() for p in clinic.find_patients(q or "")]
+
+
+@app.get("/api/clinic/patients/{patient_id}")  # full record: demographics + visits + bills
+async def clinic_patient_record(patient_id: str, creds: dict = Depends(require_staff)):
+    try:
+        return clinic.patient_record(patient_id)
+    except KeyError as exc:
+        raise _clinic_error(exc)
+
+
+@app.get("/api/clinic/records/{phone}")  # patient self-service: no login, lookup by phone
+async def clinic_records_by_phone(phone: str):
+    matches = [p for p in clinic.PATIENTS.values() if p.phone == phone.strip()]
+    if not matches:
+        raise ApiError(404, "NOT_FOUND", "No patient registered with this phone number")
+    p = matches[0]
+    appts = clinic.appointments(patient_id=p.patient_id)
+    return {"patient": p.model_dump(),
+            "appointments": [{"appt_id": a.appt_id, "hospital_id": a.hospital_id,
+                              "hospital": hd.get_hospital(a.hospital_id).name,
+                              "department": a.department, "doctor": a.doctor,
+                              "date": a.date, "slot": a.slot, "status": a.status,
+                              "reason": a.reason}
+                             for a in appts],
+            "bills": [{"bill_id": b.bill_id, "appt_id": b.appt_id, "items": b.items,
+                       "total_inr": b.total_inr, "status": b.status,
+                       "payment": b.payment}
+                      for b in clinic.bills(patient_id=p.patient_id)]}
 
 
 @app.websocket("/ws/hospital/{hospital_id}")  # §7.13 — staff token required (?token=…)

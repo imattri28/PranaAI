@@ -12,11 +12,12 @@ from __future__ import annotations
 import hashlib
 import os
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
 SEED = int(os.getenv("SEED", "42"))  # R-08: deterministic demo data
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")  # demo clock for OPD tokens etc.
 
 
 # ----------------------------------------------------------------- models (§8)
