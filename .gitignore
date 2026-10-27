@@ -4,3 +4,6 @@ backend/models/
 yolov8n.pt
 .superpowers/
 .venv/
+plugins/
+__pycache__/
+.pytest_cache/
