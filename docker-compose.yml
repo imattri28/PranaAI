@@ -9,6 +9,12 @@ services:
       - OLLAMA_URL=                            # empty = deterministic triage only
       - SEED=${SEED:-42}
       - LOCK_TTL_SECONDS=${LOCK_TTL_SECONDS:-900}  # overridable for §16.3 expiry test
+      - PRANA_DB=/data/prana.db                # clinic records persist across restarts
+      # Demo defaults, documented in the README — override all three before real use:
+      - AUTH_SECRET=${AUTH_SECRET:-prana-demo-auth-secret-change-me}
+      - STAFF_PASSWORD=${STAFF_PASSWORD:-prana123}
+    volumes:
+      - prana-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
@@ -25,3 +31,6 @@ services:
       prana-backend:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  prana-data:

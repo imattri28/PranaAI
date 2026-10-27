@@ -1000,7 +1000,7 @@ async def clinic_appointments(hospital_id: Optional[str] = None, date: Optional[
     for a in clinic.appointments(hospital_id,
                                  date or (_today_ist() if hospital_id else None), patient_id):
         d = a.model_dump()
-        p = clinic.PATIENTS.get(a.patient_id)
+        p = clinic.get_patient(a.patient_id)
         d["patient_name"] = p.name if p else a.patient_id
         d["patient_phone"] = p.phone if p else ""
         d["bill"] = next((b.model_dump() for b in clinic.bills(a.patient_id)
@@ -1061,10 +1061,9 @@ async def clinic_patient_record(patient_id: str, creds: dict = Depends(require_s
 
 @app.get("/api/clinic/records/{phone}")  # patient self-service: no login, lookup by phone
 async def clinic_records_by_phone(phone: str):
-    matches = [p for p in clinic.PATIENTS.values() if p.phone == phone.strip()]
-    if not matches:
+    p = clinic.patient_by_phone(phone.strip())
+    if p is None:
         raise ApiError(404, "NOT_FOUND", "No patient registered with this phone number")
-    p = matches[0]
     appts = clinic.appointments(patient_id=p.patient_id)
     return {"patient": p.model_dump(),
             "appointments": [{"appt_id": a.appt_id, "hospital_id": a.hospital_id,
