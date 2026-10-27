@@ -383,6 +383,25 @@ def bills(patient_id: str | None = None) -> list[Bill]:
     return _store.find_bills(patient_id)
 
 
+def reminders(date: str | None = None) -> list[dict]:
+    """SMS-ready appointment reminders for one day (default: tomorrow, IST).
+    Simulation only — the prototype has no real SMS gateway (§ SMS/offline mode)."""
+    day = date or (hd.now_utc().astimezone(hd.IST) + timedelta(days=1)).strftime("%Y-%m-%d")
+    out = []
+    for a in appointments(date=day):
+        if a.status != "BOOKED":
+            continue
+        p = _store.get_patient(a.patient_id)
+        h = hd.get_hospital(a.hospital_id)
+        text = (f"Prana AI: {p.name if p else a.patient_id}, reminder of your "
+                f"{a.department} visit with {a.doctor} at {h.name if h else a.hospital_id} "
+                f"on {a.date} at {a.slot}. Please carry your ABHA ID. — Prana AI")
+        out.append({"appt_id": a.appt_id, "patient_name": p.name if p else "",
+                    "phone": p.phone if p else "", "date": day, "slot": a.slot,
+                    "sms_text": text, "chars": len(text)})
+    return out
+
+
 def patient_record(pid: str) -> dict:
     p = _store.get_patient(pid)
     if p is None:

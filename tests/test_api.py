@@ -184,6 +184,21 @@ def test_clinic_booking_validation(client):
     assert bad.status_code == 404  # unknown hospital
 
 
+def test_clinic_reminders(client, staff_token):
+    # the endpoint defaults to tomorrow in IST (UTC+5:30) — compute the same day here
+    tomorrow = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 86400 + 19800))
+    r = client.post("/api/clinic/appointments", json={
+        "name": "QA Reminder Patient", "phone": PHONE, "age": 33, "sex": "M",
+        "hospital_id": "H-KATRA-NSH", "department": "Pulmonology",
+        "date": tomorrow, "slot": "09:00", "reason": "cough review"})
+    assert r.status_code == 200, r.text
+    rem = client.get("/api/clinic/reminders", headers=_auth(staff_token))
+    assert rem.status_code == 200
+    row = next(x for x in rem.json() if x["appt_id"] == r.json()["appointment"]["appt_id"])
+    assert row["phone"] == PHONE and "Pulmonology" in row["sms_text"] and row["chars"] > 40
+    assert client.get("/api/clinic/reminders").status_code == 401  # staff-only
+
+
 def test_clinic_availability_shape(client):
     day = client.get("/api/health").json()["time"][:10]
     r = client.get("/api/clinic/availability",

@@ -445,6 +445,7 @@
           <div class="row">
             <div><label>Date</label><input type="date" id="cdDate"></div>
             <div style="flex:0;display:flex;align-items:flex-end">
+              <button class="btn ghost" id="cdRem">Reminders</button>
               <button class="btn" id="cdLoad">Load</button>
             </div>
           </div>
@@ -542,6 +543,17 @@
       <button class="btn" onclick="doPay('card')">Card</button>
     </div>
     <div style="text-align:right;margin-top:10px"><button class="btn ghost" data-close>Cancel</button></div>
+  </div>
+</div>
+
+<!-- ============================== SMS REMINDERS MODAL ============================== -->
+<div class="overlay" id="remModal">
+  <div class="modal">
+    <h3>SMS reminders — <span id="remDate"></span></h3>
+    <p class="excl">Simulated texts (no real gateway) for every appointment still BOOKED that
+      day. Default day: tomorrow (IST).</p>
+    <div id="remList"></div>
+    <div style="text-align:right;margin-top:10px"><button class="btn" data-close>Close</button></div>
   </div>
 </div>
 
@@ -1258,6 +1270,20 @@ window.checkinAppt = async function (id) {
     toast(`${r.appt_id} checked in.`, "ok"); loadDaySheet();
   } catch (e) { handleAuthError(e); toast(e.message, "err"); }
 };
+window.openReminders = async function () {
+  try {
+    const rows = await fetchJSON(`${API}/api/clinic/reminders`, { headers: authHeaders() });
+    $("#remDate").textContent = rows[0]?.date || "no upcoming appointments";
+    $("#remList").innerHTML = rows.length ? rows.map(r => `
+      <div class="hosp"><div class="top"><b>${esc(r.slot)} · ${esc(r.patient_name)}</b>
+        <span class="chip">${r.chars} chars${r.chars <= 160 ? " · 1 SMS" : " · long"}</span></div>
+      <p class="excl" style="margin:6px 0">${esc(r.phone)}</p>
+      <p style="margin:4px 0">${esc(r.sms_text)}</p></div>`).join("")
+      : "<p class='excl'>No appointments to remind for that day.</p>";
+    openModal("#remModal");
+  } catch (e) { handleAuthError(e); toast(e.message, "err"); }
+};
+$("#cdRem")?.addEventListener("click", () => openReminders());
 let completeApptId = null;
 window.openComplete = function (id) {
   completeApptId = id;

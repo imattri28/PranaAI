@@ -1013,6 +1013,11 @@ def _today_ist() -> str:
     return hd.now_utc().astimezone(IST).strftime("%Y-%m-%d")
 
 
+@app.get("/api/clinic/reminders")  # staff: SMS-ready reminder texts for a day (default: tomorrow IST)
+async def clinic_reminders(date: Optional[str] = None, creds: dict = Depends(require_staff)):
+    return clinic.reminders(date)
+
+
 @app.post("/api/clinic/appointments/checkin")  # staff: front-desk check-in
 async def clinic_checkin(req: CheckinRequest, creds: dict = Depends(require_staff)):
     try:
