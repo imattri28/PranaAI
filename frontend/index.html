@@ -51,13 +51,6 @@
   .brand small{display:block;color:var(--mut);font-size:.7rem;font-weight:600;
         letter-spacing:.14em;text-transform:uppercase}
   nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .seg{display:flex;gap:4px;background:var(--card2);border:1px solid var(--line);
-       border-radius:12px;padding:4px}
-  .tabbtn{border:none;background:transparent;color:var(--mut);border-radius:9px;
-          padding:8px 16px;cursor:pointer;font-size:.87rem;font-weight:600;transition:.15s}
-  .tabbtn:hover{color:var(--txt)}
-  .tabbtn.active{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
-          box-shadow:0 4px 14px rgba(13,148,136,.35)}
   .btn{background:var(--card);color:var(--txt);border:1px solid var(--line2);
        border-radius:11px;padding:9px 16px;cursor:pointer;font-size:.88rem;font-weight:600;
        box-shadow:var(--shadow-sm);transition:transform .12s,box-shadow .15s,background .15s}
@@ -191,6 +184,30 @@
   footer{color:var(--mut);text-align:center;font-size:.74rem;padding:22px;line-height:1.7;
          border-top:1px solid var(--line);margin-top:24px;background:rgba(255,255,255,.6)}
   .hidden{display:none!important}
+  /* role gate: patients and staff see only their own world */
+  #roleGate .gate{max-width:640px;text-align:center}
+  .gate h2{margin:14px 0 4px;font-size:1.5rem;letter-spacing:-.01em}
+  .gate > p{color:var(--mut);font-size:.9rem;margin:0 0 18px}
+  .gate-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;text-align:left}
+  .gate-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;
+        cursor:pointer;font-family:inherit;box-shadow:var(--shadow-sm);transition:.15s;
+        display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+  .gate-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
+  .gate-card .g-ico{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;
+        font-size:1.5rem}
+  .gate-card.patient .g-ico{background:var(--red-soft);box-shadow:0 4px 14px rgba(225,29,72,.22)}
+  .gate-card.staff .g-ico{background:var(--blue-soft);box-shadow:0 4px 14px rgba(37,99,235,.22)}
+  .gate-card b{font-size:1.02rem;letter-spacing:-.01em}
+  .gate-card p{margin:0;color:var(--mut);font-size:.84rem;line-height:1.55}
+  .gate-card .go{margin-top:auto;font-weight:700;font-size:.85rem}
+  .gate-card.patient .go{color:var(--red-ink)}
+  .gate-card.staff .go{color:var(--blue-ink)}
+  .gate-note{margin-top:16px;color:var(--faint);font-size:.78rem}
+  .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
+        border:none;font-weight:700}
+  body[data-role="patient"] .role-chip{background:linear-gradient(135deg,#e11d48,#f43f5e)}
+  body[data-role="hospital"] .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue))}
+  @media (max-width:520px){.gate-cards{grid-template-columns:1fr}}
   @media (max-width:480px){
     .bars{grid-template-columns:repeat(2,1fr)}
     .gauge{grid-template-columns:repeat(3,1fr)}
@@ -212,10 +229,10 @@
     </div>
   </div>
   <nav>
-    <button class="tabbtn active" data-tab="patient" id="tabPatientBtn">Patient</button>
-    <button class="tabbtn" data-tab="dash">Hospital ER Dashboard</button>
-    <button class="btn ghost" id="openWebcam">📷 Webcam / Vision</button>
-    <button class="btn ghost" id="openSms">📶 SMS / USSD</button>
+    <span class="chip role-chip" id="roleChip"></span>
+    <button class="btn ghost" id="switchRole">Switch role</button>
+    <button class="btn ghost" id="openWebcam">📷 ER Vision</button>
+    <button class="btn ghost" id="openSms">📶 SMS mode</button>
   </nav>
 </header>
 
@@ -343,6 +360,31 @@
   </div>
 </div>
 
+<!-- ============================== ROLE GATE ============================== -->
+<div class="overlay open" id="roleGate">
+  <div class="modal gate">
+    <div class="logo" style="margin:0 auto">✚</div>
+    <h2>Who's using Prana AI?</h2>
+    <p>Each role sees only its own tools — nothing extra on screen when seconds matter.</p>
+    <div class="gate-cards">
+      <button class="gate-card patient" data-role="patient">
+        <span class="g-ico">🚑</span>
+        <b>I'm a patient / family member</b>
+        <p>Describe symptoms by voice or text, find the right hospital, and lock an ICU bed — even over SMS.</p>
+        <span class="go">Enter Patient View →</span>
+      </button>
+      <button class="gate-card staff" data-role="hospital">
+        <span class="g-ico">🏥</span>
+        <b>Hospital ER staff</b>
+        <p>Live SOS alerts with ABHA summaries, bed soft-locks, 60-min ICU forecasts and crowd counting.</p>
+        <span class="go">Open ER Dashboard →</span>
+      </button>
+    </div>
+    <p class="gate-note">💡 Tip: open this page on a second device and pick the other role — the ER dashboard is meant for the hospital desk.
+      Direct links: <code>?role=patient</code> / <code>?role=hospital</code></p>
+  </div>
+</div>
+
 <div id="toasts"></div>
 <footer>
   Prototype for the SMVDU IEEE/BPA AI-ML Ideathon — decision-support demo, NOT a medical device.<br>
@@ -386,12 +428,30 @@ async function fetchJSON(url, opts = {}, timeout = 10000) {
   } finally { clearTimeout(t); }
 }
 
-/* ---------------- tabs & modals ---------------- */
-document.querySelectorAll(".tabbtn").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll(".tabbtn").forEach(x => x.classList.toggle("active", x === b));
-  $("#tab-patient").classList.toggle("hidden", b.dataset.tab !== "patient");
-  $("#tab-dash").classList.toggle("hidden", b.dataset.tab !== "dash");
-}));
+/* ---------------- role gate: patient vs ER staff ---------------- */
+const urlRole = new URLSearchParams(location.search).get("role");
+let ROLE = urlRole || sessionStorage.getItem("prana-role") || null;
+
+function applyRole(role) {
+  ROLE = role;
+  if (role) sessionStorage.setItem("prana-role", role);
+  else sessionStorage.removeItem("prana-role");
+  document.body.dataset.role = role || "none";
+  $("#roleGate").classList.toggle("open", !role);
+  $("#tab-patient").classList.toggle("hidden", role !== "patient");
+  $("#tab-dash").classList.toggle("hidden", role !== "hospital");
+  $("#openWebcam").classList.toggle("hidden", role !== "hospital");  // ER crowd vision is staff-side
+  $("#openSms").classList.toggle("hidden", role !== "patient");      // offline SMS packet is patient-side
+  $("#roleChip").textContent = role === "hospital" ? "🏥 ER Staff"
+    : role === "patient" ? "🧑 Patient" : "";
+  $("#roleChip").classList.toggle("hidden", !role);
+}
+document.querySelectorAll("[data-role]").forEach(b =>
+  b.addEventListener("click", () => applyRole(b.dataset.role)));
+$("#switchRole").addEventListener("click", () => applyRole(null));
+applyRole(ROLE);
+
+/* ---------------- modals ---------------- */
 function openModal(id) { $(id).classList.add("open"); }
 document.querySelectorAll("[data-close]").forEach(b =>
   b.addEventListener("click", () => b.closest(".overlay").classList.remove("open")));
