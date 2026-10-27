@@ -7,6 +7,21 @@
 
 ---
 
+## Quick Start
+
+```bash
+git clone <repo> && cd Prana-AI
+docker compose up --build          # first build installs CPU torch; takes a few minutes
+# Frontend:  http://localhost:3000
+# API docs: http://localhost:8000/docs
+```
+
+No `.env` is required. Optional overrides: `ENABLE_YOLO=false` (force HOG/heuristic vision),
+`LOCK_TTL_SECONDS=20` (short locks for testing expiry), `SEED=42` (demo determinism).
+After the first build everything runs offline (R-07); map tiles are the only online extra.
+
+---
+
 ## 0. How to Use This Document (Read First, Agents)
 
 This file is the **single source of truth** for building Prana AI. It is written as an executable specification.
