@@ -8,233 +8,245 @@
       onerror="window.__noLeaflet=true">
 <style>
   :root{
-    --bg:#eef2f9; --card:#ffffff; --card2:#f5f8fd; --line:#e2e8f4; --line2:#d3dcea;
-    --txt:#101d36; --mut:#5f6f8f; --faint:#8b99b5;
-    --red:#e11d48; --red-ink:#be123c; --red-soft:#fff1f3;
-    --green:#0c9a62; --green-ink:#067a4e; --green-soft:#e9fbf3;
-    --amber:#d97706; --amber-ink:#92400e; --amber-soft:#fff7e8;
-    --blue:#2563eb; --blue-ink:#1d4ed8; --blue-soft:#eef4ff;
-    --teal:#0d9488; --teal-ink:#0f766e;
-    --shadow-sm:0 1px 2px rgba(16,29,54,.05),0 2px 8px rgba(16,29,54,.05);
-    --shadow-md:0 2px 4px rgba(16,29,54,.05),0 12px 32px rgba(16,29,54,.09);
-    --shadow-lg:0 8px 16px rgba(16,29,54,.08),0 24px 64px rgba(16,29,54,.14);
-    --radius:16px;
+    --bg:#E6F1F3; --surface:#E6F1F3; --card:#EBF4F6; --line:#D3E4E8;
+    --txt:#164E63; --mut:#43687A; --faint:#6E8B99;
+    --primary:#0891B2; --primary-ink:#0E7490; --on-primary:#FFFFFF;
+    --secondary:#22D3EE; --accent:#059669; --accent-ink:#047857; --on-accent:#FFFFFF;
+    --red:#DC2626; --red-ink:#B91C1C; --red-soft:#FDE8E8;
+    --amber:#D97706; --amber-ink:#92400E; --amber-soft:#FCF0DA;
+    --green:#059669; --green-soft:#E0F2EC;
+    --blue:#0891B2; --blue-ink:#0E7490; --blue-soft:#E1F1F5;
+    --ring:#0891B2;
+    /* neumorphic dual light source: convex (raised) and concave (pressed) */
+    --neu: -7px -7px 16px rgba(255,255,255,.9), 8px 8px 20px rgba(22,78,99,.16);
+    --neu-sm: -4px -4px 9px rgba(255,255,255,.85), 5px 5px 12px rgba(22,78,99,.13);
+    --neu-in: inset 4px 4px 9px rgba(22,78,99,.15), inset -4px -4px 9px rgba(255,255,255,.9);
+    --neu-in-sm: inset 2px 2px 5px rgba(22,78,99,.14), inset -2px -2px 5px rgba(255,255,255,.85);
+    --radius:18px;
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
-  body{margin:0;color:var(--txt);min-height:100vh;
+  body{margin:0;color:var(--txt);min-height:100vh;font-size:16px;line-height:1.5;
        font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,
-       "Noto Sans Devanagari",sans-serif;
-       background:
-         radial-gradient(900px 420px at 12% -60px, rgba(13,148,136,.10), transparent 60%),
-         radial-gradient(900px 420px at 88% -80px, rgba(37,99,235,.09), transparent 60%),
-         var(--bg);
-       background-attachment:fixed}
+       "Noto Sans Devanagari",sans-serif;background:var(--bg)}
+  :focus-visible{outline:3px solid var(--ring);outline-offset:2px;border-radius:8px}
+  button{cursor:pointer;font-family:inherit}
+  button:disabled{cursor:not-allowed}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+      transition-duration:.01ms!important}
+  }
   /* R-09 safety banner */
   #safety{position:sticky;top:0;z-index:1200;color:#fff;text-align:center;
-          font-weight:600;font-size:.84rem;letter-spacing:.02em;padding:8px 12px;
-          background:linear-gradient(90deg,#be123c,#e11d48 45%,#f43f5e);
-          box-shadow:0 2px 12px rgba(225,29,72,.35)}
-  header{position:sticky;top:36px;z-index:1100;display:flex;flex-wrap:wrap;gap:12px;
+          font-weight:700;font-size:.84rem;letter-spacing:.02em;padding:8px 12px;
+          background:linear-gradient(90deg,#B91C1C,#DC2626 55%,#EF4444);
+          box-shadow:0 4px 14px rgba(220,38,38,.35)}
+  header{position:sticky;top:37px;z-index:1100;display:flex;flex-wrap:wrap;gap:12px;
          align-items:center;justify-content:space-between;padding:12px 22px;
-         background:rgba(255,255,255,.82);backdrop-filter:blur(14px);
-         -webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+         background:var(--bg);border-bottom:1px solid var(--line)}
   .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;
-        color:#fff;font-size:1.35rem;font-weight:800;
-        background:linear-gradient(135deg,var(--teal),var(--blue));
-        box-shadow:0 6px 18px rgba(13,148,136,.35);animation:beat 1.6s ease-in-out infinite}
-  @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.09)}24%{transform:scale(1)}36%{transform:scale(1.06)}48%{transform:scale(1)}}
+  .logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:#fff;
+        background:linear-gradient(135deg,#0891B2,#0E7490);
+        box-shadow:var(--neu-sm),0 6px 16px rgba(8,145,178,.35);animation:beat 1.8s ease-in-out infinite}
+  .logo svg{width:26px;height:26px}
+  @keyframes beat{0%,100%{transform:scale(1)}14%{transform:scale(1.08)}28%{transform:scale(1)}42%{transform:scale(1.05)}56%{transform:scale(1)}}
   .brand h1{font-size:1.12rem;margin:0;letter-spacing:-.01em}
-  .brand h1 span{background:linear-gradient(90deg,var(--teal-ink),var(--blue-ink));
-        -webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand h1 span{color:var(--primary-ink)}
   .brand small{display:block;color:var(--mut);font-size:.7rem;font-weight:600;
         letter-spacing:.14em;text-transform:uppercase}
   nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .btn{background:var(--card);color:var(--txt);border:1px solid var(--line2);
-       border-radius:11px;padding:9px 16px;cursor:pointer;font-size:.88rem;font-weight:600;
-       box-shadow:var(--shadow-sm);transition:transform .12s,box-shadow .15s,background .15s}
-  .btn:hover{transform:translateY(-1px);box-shadow:var(--shadow-md)}
-  .btn:active{transform:translateY(0)}
-  .btn.primary{background:linear-gradient(135deg,#e11d48,#f43f5e);border:none;color:#fff;
-       box-shadow:0 6px 18px rgba(225,29,72,.35)}
-  .btn.green{background:linear-gradient(135deg,#0c9a62,#10b981);border:none;color:#fff;
-       box-shadow:0 6px 18px rgba(12,154,98,.32)}
-  .btn.ghost{background:transparent;border-color:var(--line2);box-shadow:none}
-  .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .role-chip{background:var(--surface);color:var(--primary-ink);border:1px solid var(--line);
+        font-weight:700;box-shadow:var(--neu-in-sm)}
+  body[data-role="patient"] .role-chip{color:var(--red-ink)}
+  body[data-role="hospital"] .role-chip{color:var(--primary-ink)}
+  #menuBtn{font-size:1rem;padding:10px 12px}
+  .btn{background:var(--surface);color:var(--txt);border:none;
+       border-radius:13px;padding:10px 17px;font-size:.88rem;font-weight:700;
+       box-shadow:var(--neu-sm);transition:box-shadow .15s,transform .12s,color .15s}
+  .btn:hover{color:var(--primary-ink)}
+  .btn:active{box-shadow:var(--neu-in-sm);transform:translateY(1px)}
+  .btn.primary{background:linear-gradient(135deg,#0891B2,#0E7490);color:var(--on-primary);
+       box-shadow:5px 5px 14px rgba(8,145,178,.4),-4px -4px 10px rgba(255,255,255,.7)}
+  .btn.primary:active{box-shadow:var(--neu-in)}
+  .btn.green{background:linear-gradient(135deg,#059669,#047857);color:var(--on-accent);
+       box-shadow:5px 5px 14px rgba(5,150,105,.38),-4px -4px 10px rgba(255,255,255,.7)}
+  .btn.green:active{box-shadow:var(--neu-in)}
+  .btn.ghost{box-shadow:var(--neu-in-sm);background:var(--surface)}
   main{max-width:1080px;margin:0 auto;padding:18px 18px 8px}
   /* hero band with ECG trace */
-  .hero{position:relative;overflow:hidden;border-radius:20px;margin-bottom:16px;
-        color:#fff;padding:26px 26px 30px;
-        background:linear-gradient(120deg,#0f766e 0%,#0d9488 34%,#1d4ed8 100%);
-        box-shadow:var(--shadow-lg)}
-  .hero h2{margin:0 0 6px;font-size:1.45rem;letter-spacing:-.01em}
-  .hero p{margin:0;color:rgba(255,255,255,.85);font-size:.92rem;max-width:560px}
+  .hero{position:relative;overflow:hidden;border-radius:22px;margin-bottom:18px;color:#fff;
+        padding:28px 28px 32px;background:linear-gradient(120deg,#0E7490 0%,#0891B2 40%,#059669 110%);
+        box-shadow:var(--neu),0 18px 40px rgba(8,145,178,.28)}
+  .hero h2{margin:0 0 6px;font-size:1.5rem;letter-spacing:-.01em}
+  .hero p{margin:0;color:rgba(255,255,255,.88);font-size:.93rem;max-width:560px}
   .hero .ecg{position:absolute;right:0;bottom:-6px;width:58%;opacity:.9;pointer-events:none}
   .hero .ecg path{fill:none;stroke:rgba(255,255,255,.95);stroke-width:2.5;
         stroke-linecap:round;stroke-linejoin:round;
         stroke-dasharray:900;stroke-dashoffset:900;animation:ecg 3.2s linear infinite}
-  .hero .ecg path.fade{stroke:rgba(255,255,255,.28);animation:none;stroke-dashoffset:0}
+  .hero .ecg path.fade{stroke:rgba(255,255,255,.25);animation:none;stroke-dashoffset:0}
   @keyframes ecg{55%{stroke-dashoffset:0}80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
   .hero .pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-  .hero .pill{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);
-        border-radius:99px;padding:4px 12px;font-size:.74rem;font-weight:600;letter-spacing:.03em}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-        padding:18px;margin-bottom:14px;box-shadow:var(--shadow-sm)}
-  .card,.hosp,#map{scroll-margin-top:132px}  /* clear the sticky banner+header on scrollIntoView */
-  .card h3{margin:0 0 12px;font-size:1rem;display:flex;align-items:center;gap:9px;letter-spacing:-.01em}
-  .card h3::before{content:"";width:8px;height:8px;border-radius:3px;flex:none;
-        background:linear-gradient(135deg,var(--teal),var(--blue))}
-  label{display:block;font-size:.76rem;font-weight:600;color:var(--mut);margin:10px 0 5px;
-        letter-spacing:.02em}
-  input,select,textarea{width:100%;background:#fff;color:var(--txt);
-        border:1px solid var(--line2);border-radius:11px;padding:10px 12px;font-size:.92rem;
-        font-family:inherit;transition:border-color .15s,box-shadow .15s}
-  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal);
-        box-shadow:0 0 0 3px rgba(13,148,136,.15)}
+  .hero .pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);
+        border-radius:99px;padding:4px 13px;font-size:.74rem;font-weight:600;letter-spacing:.03em}
+  .card{background:var(--surface);border-radius:var(--radius);
+        padding:20px;margin-bottom:16px;box-shadow:var(--neu)}
+  .card h3{margin:0 0 14px;font-size:1rem;display:flex;align-items:center;gap:10px;
+        letter-spacing:-.01em}
+  .card h3::before{content:"";width:9px;height:9px;border-radius:50%;flex:none;
+        background:linear-gradient(135deg,var(--primary),var(--accent));
+        box-shadow:0 0 0 3px rgba(8,145,178,.15)}
+  label{display:block;font-size:.76rem;font-weight:700;color:var(--mut);margin:11px 0 5px;
+        letter-spacing:.03em}
+  input,select,textarea{width:100%;background:var(--surface);color:var(--txt);
+        border:none;border-radius:12px;padding:11px 13px;font-size:.94rem;
+        font-family:inherit;box-shadow:var(--neu-in-sm);transition:box-shadow .15s}
+  input:focus,select:focus,textarea:focus{outline:none;box-shadow:var(--neu-in-sm),
+        0 0 0 3px rgba(8,145,178,.25)}
   textarea{min-height:88px;resize:vertical}
   .row{display:flex;flex-wrap:wrap;gap:10px}
   .row>div{flex:1;min-width:120px}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-  .chip{background:var(--card2);border:1px solid var(--line);border-radius:99px;
-        padding:4px 12px;font-size:.76rem;font-weight:600;color:var(--mut)}
-  .badge{display:inline-block;border-radius:10px;padding:5px 13px;font-weight:800;color:#fff;
-        letter-spacing:.02em;box-shadow:var(--shadow-sm)}
-  .esi1,.esi2{background:linear-gradient(135deg,#e11d48,#f43f5e);box-shadow:0 4px 12px rgba(225,29,72,.3)}
-  .esi3{background:linear-gradient(135deg,#d97706,#f59e0b);box-shadow:0 4px 12px rgba(217,119,6,.3)}
-  .esi4,.esi5{background:linear-gradient(135deg,#0c9a62,#10b981);box-shadow:0 4px 12px rgba(12,154,98,.3)}
-  .method{font-size:.72rem;font-weight:600;color:var(--faint);border:1px dashed var(--line2);
-          border-radius:8px;padding:3px 9px;background:#fff}
-  .advice{background:var(--blue-soft);border-left:4px solid var(--blue);padding:12px 14px;
-          border-radius:10px;margin-top:12px;font-size:.9rem;color:#1e3a8a}
-  #map{height:380px;border-radius:var(--radius);border:1px solid var(--line);
-       margin-bottom:12px;box-shadow:var(--shadow-sm);overflow:hidden;background:var(--card2)}
-  .hosp{background:var(--card);border:1px solid var(--line);border-radius:14px;
-        padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow-sm);
-        transition:transform .15s,box-shadow .15s,border-color .15s}
-  .hosp:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
-  .hosp.rank1{border-color:rgba(12,154,98,.5);background:linear-gradient(180deg,#f4fdf9,#ffffff 55%);
-        box-shadow:0 0 0 1px rgba(12,154,98,.35),var(--shadow-md)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .chip{background:var(--surface);border:none;border-radius:99px;
+        padding:5px 13px;font-size:.76rem;font-weight:700;color:var(--mut);
+        box-shadow:var(--neu-sm)}
+  .badge{display:inline-block;border-radius:11px;padding:5px 13px;font-weight:800;color:#fff;
+        letter-spacing:.02em;box-shadow:3px 3px 9px rgba(22,78,99,.2)}
+  .esi1,.esi2{background:linear-gradient(135deg,#DC2626,#EF4444)}
+  .esi3{background:linear-gradient(135deg,#D97706,#F59E0B)}
+  .esi4,.esi5{background:linear-gradient(135deg,#059669,#10B981)}
+  .method{font-size:.72rem;font-weight:700;color:var(--faint);border-radius:8px;
+        padding:4px 10px;box-shadow:var(--neu-in-sm)}
+  .advice{background:var(--blue-soft);border-left:4px solid var(--primary);padding:12px 14px;
+        border-radius:11px;margin-top:12px;font-size:.9rem;color:var(--primary-ink)}
+  #map{height:380px;border-radius:var(--radius);margin-bottom:14px;box-shadow:var(--neu);
+       overflow:hidden;background:var(--card)}
+  .hosp{background:var(--surface);border-radius:15px;
+        padding:15px 17px;margin-bottom:11px;box-shadow:var(--neu-sm);
+        transition:transform .15s,box-shadow .15s}
+  .hosp:hover{transform:translateY(-2px);box-shadow:var(--neu)}
+  .hosp.rank1{box-shadow:var(--neu),0 0 0 2px rgba(5,150,105,.45)}
   .hosp .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
   .hosp .top b{letter-spacing:-.01em}
-  .score{font-size:1.6rem;font-weight:800;color:var(--green-ink);
+  .score{font-size:1.65rem;font-weight:800;color:var(--accent-ink);
         font-variant-numeric:tabular-nums;letter-spacing:-.02em}
   .bars{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
-  .bar label{margin:0 0 4px;font-size:.66rem;text-transform:uppercase;letter-spacing:.08em}
-  .bar .track{height:7px;background:var(--card2);border:1px solid var(--line);
-        border-radius:99px;overflow:hidden}
+  .bar label{margin:0 0 4px;font-size:.65rem;text-transform:uppercase;letter-spacing:.08em}
+  .bar .track{height:8px;background:var(--surface);border-radius:99px;overflow:hidden;
+        box-shadow:var(--neu-in-sm)}
   .bar .fill{height:100%;border-radius:99px;
-        background:linear-gradient(90deg,var(--teal),var(--blue));
-        box-shadow:0 0 6px rgba(37,99,235,.35)}
-  .warn{color:var(--amber-ink);font-size:.79rem;font-weight:600;margin-top:8px;
-        background:var(--amber-soft);border:1px solid #fde8c4;border-radius:9px;
-        padding:6px 10px;display:inline-block}
-  .excl{color:var(--mut);font-size:.83rem}
-  .token{border:2px dashed rgba(12,154,98,.55);border-radius:14px;padding:16px;text-align:center;
-         background:linear-gradient(180deg,var(--green-soft),#fff);font-size:1.15rem;font-weight:800;
-         letter-spacing:.12em;color:var(--green-ink);font-variant-numeric:tabular-nums}
-  .lockcard{background:linear-gradient(180deg,var(--red-soft),#fff 70%);
-        border:1px solid rgba(225,29,72,.4);border-radius:var(--radius);padding:16px;
-        box-shadow:0 0 0 1px rgba(225,29,72,.15),var(--shadow-md)}
-  .lockcard h3::before{background:linear-gradient(135deg,#e11d48,#f43f5e)}
+        background:linear-gradient(90deg,var(--primary),var(--accent))}
+  .warn{color:var(--amber-ink);font-size:.79rem;font-weight:700;margin-top:8px;
+        background:var(--amber-soft);border-radius:10px;
+        padding:7px 11px;display:inline-block}
+  .excl{color:var(--mut);font-size:.84rem}
+  .token{border-radius:15px;padding:18px;text-align:center;
+         background:var(--surface);font-size:1.18rem;font-weight:800;
+         letter-spacing:.12em;color:var(--accent-ink);font-variant-numeric:tabular-nums;
+         box-shadow:var(--neu-in)}
+  .lockcard{background:var(--surface);border-radius:var(--radius);padding:17px;
+        box-shadow:var(--neu),0 0 0 2px rgba(220,38,38,.4)}
+  .lockcard h3::before{background:linear-gradient(135deg,#DC2626,#EF4444)}
   .countdown{font-size:2rem;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums;
         letter-spacing:-.02em}
   /* dashboard */
-  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#c3cddf;
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9DBAC6;
        margin-right:8px;vertical-align:middle}
-  .dot.ok{background:var(--green);box-shadow:0 0 0 3px rgba(12,154,98,.2)}
-  .dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(225,29,72,.18)}
+  .dot.ok{background:var(--green);box-shadow:0 0 0 3px rgba(5,150,105,.2)}
+  .dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(220,38,38,.18)}
   .dot.wait{background:var(--amber);box-shadow:0 0 0 3px rgba(217,119,6,.18)}
-  .gauge{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;text-align:center}
-  .gauge div{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 4px}
+  .gauge{display:grid;grid-template-columns:repeat(5,1fr);gap:11px;text-align:center}
+  .gauge div{background:var(--surface);border-radius:14px;padding:13px 4px;
+        box-shadow:var(--neu-in)}
   .gauge b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-  .gauge span{font-size:.66rem;font-weight:700;color:var(--faint);text-transform:uppercase;
+  .gauge span{font-size:.64rem;font-weight:700;color:var(--faint);text-transform:uppercase;
         letter-spacing:.07em}
-  .sos{position:relative;background:linear-gradient(180deg,#fff5f6,#fff 80%);
-       border:2px solid var(--red);border-radius:14px;padding:14px 16px;margin-bottom:10px;
-       box-shadow:var(--shadow-md);animation:pulse 1.3s infinite}
-  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.4),var(--shadow-md)}
-                   60%{box-shadow:0 0 0 9px rgba(225,29,72,0),var(--shadow-md)}}
+  .sos{position:relative;background:var(--surface);
+       border-radius:15px;padding:14px 16px;margin-bottom:11px;
+       box-shadow:var(--neu),0 0 0 2px rgba(220,38,38,.55);animation:pulse 1.3s infinite}
+  @keyframes pulse{0%,100%{box-shadow:var(--neu),0 0 0 0 rgba(220,38,38,.45)}
+                   60%{box-shadow:var(--neu),0 0 0 10px rgba(220,38,38,0)}}
   .sos .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
-  details summary{cursor:pointer;color:var(--blue-ink);font-size:.85rem;font-weight:600;
+  details summary{cursor:pointer;color:var(--primary-ink);font-size:.85rem;font-weight:700;
         padding:4px 0}
-  details pre{background:#f8fafd;border:1px solid var(--line);padding:12px;border-radius:10px;
+  details pre{background:#F4FAFB;box-shadow:var(--neu-in-sm);padding:12px;border-radius:11px;
         overflow:auto;font-size:.72rem;max-height:240px}
   /* modals & toasts */
-  .overlay{position:fixed;inset:0;background:rgba(16,29,54,.4);backdrop-filter:blur(6px);
-           -webkit-backdrop-filter:blur(6px);display:none;
+  .overlay{position:fixed;inset:0;background:rgba(22,78,99,.35);backdrop-filter:blur(7px);
+           -webkit-backdrop-filter:blur(7px);display:none;
            align-items:center;justify-content:center;z-index:1500;padding:14px}
   .overlay.open{display:flex}
-  .modal{background:var(--card);border-radius:20px;max-width:560px;width:100%;
-         max-height:92vh;overflow:auto;padding:22px;box-shadow:var(--shadow-lg)}
+  .modal{background:var(--bg);border-radius:22px;max-width:560px;width:100%;
+         max-height:92vh;overflow:auto;padding:22px;box-shadow:var(--neu),0 24px 64px rgba(22,78,99,.3)}
   .modal h3{margin-top:0}
-  video,#annotated{width:100%;border-radius:12px;background:#0b1220;box-shadow:var(--shadow-sm)}
+  video,#annotated{width:100%;border-radius:13px;background:#0b1a20;box-shadow:var(--neu-in-sm)}
   #toasts{position:fixed;bottom:18px;right:18px;z-index:2000;display:flex;
-          flex-direction:column;gap:8px;max-width:340px}
-  .toast{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);
-         border-radius:11px;padding:11px 14px;font-size:.86rem;font-weight:500;
-         box-shadow:var(--shadow-lg);animation:fadein .2s ease-out;color:var(--txt)}
-  .toast.err{border-left-color:var(--red)} .toast.ok{border-left-color:var(--green)}
+          flex-direction:column;gap:9px;max-width:340px}
+  .toast{background:var(--surface);border-radius:12px;
+         padding:11px 15px;font-size:.86rem;font-weight:600;
+         box-shadow:var(--neu),0 10px 30px rgba(22,78,99,.25);
+         animation:fadein .2s ease-out;color:var(--txt);
+         border-left:4px solid var(--primary)}
+  .toast.err{border-left-color:var(--red)} .toast.ok{border-left-color:var(--accent)}
   @keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
-  .bubble{background:var(--green-soft);border:1px solid rgba(12,154,98,.35);
-          color:var(--green-ink);
+  .bubble{background:var(--green-soft);color:var(--accent-ink);
           border-radius:16px 16px 4px 16px;padding:12px 16px;
-          font-family:ui-monospace,Consolas,monospace;font-size:.9rem;font-weight:600;
-          max-width:fit-content;box-shadow:var(--shadow-sm)}
+          font-family:ui-monospace,Consolas,monospace;font-size:.9rem;font-weight:700;
+          max-width:fit-content;box-shadow:var(--neu-sm)}
   footer{color:var(--mut);text-align:center;font-size:.74rem;padding:22px;line-height:1.7;
-         border-top:1px solid var(--line);margin-top:24px;background:rgba(255,255,255,.6)}
+         margin-top:24px}
   .hidden{display:none!important}
   /* roles: default patient; switching lives inside the ☰ menu drawer */
-  .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
-        border:none;font-weight:700}
-  body[data-role="patient"] .role-chip{background:linear-gradient(135deg,#e11d48,#f43f5e)}
-  body[data-role="hospital"] .role-chip{background:linear-gradient(135deg,var(--teal),var(--blue))}
-  #menuBtn{font-size:1.05rem;padding:9px 12px}
+  #menuBtn{font-size:1rem;padding:10px 12px}
   .menu-role{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 16px}
-  .menu-link{display:block;width:100%;text-align:left;padding:12px 14px;border:1px solid var(--line);
-        background:var(--card2);border-radius:11px;margin-bottom:8px;font-weight:600;
-        cursor:pointer;font-size:.92rem;font-family:inherit;color:var(--txt);transition:.15s}
-  .menu-link:hover{background:var(--blue-soft);transform:translateX(2px)}
+  .menu-link{display:block;width:100%;text-align:left;padding:13px 15px;border:none;
+        background:var(--surface);border-radius:12px;margin-bottom:9px;font-weight:700;
+        cursor:pointer;font-size:.92rem;color:var(--txt);transition:.15s;box-shadow:var(--neu-sm)}
+  .menu-link:hover{color:var(--primary-ink)}
+  .menu-link:active{box-shadow:var(--neu-in-sm)}
   /* patient sub-tabs + entry cards */
-  .subtabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);
-        border-radius:13px;padding:5px;margin-bottom:14px;box-shadow:var(--shadow-sm);
-        overflow-x:auto}
-  .subtab{border:none;background:transparent;color:var(--mut);border-radius:9px;
-        padding:8px 15px;font-weight:600;font-size:.87rem;cursor:pointer;white-space:nowrap;
-        font-family:inherit}
-  .subtab.active{background:linear-gradient(135deg,var(--teal),var(--blue));color:#fff;
-        box-shadow:0 3px 10px rgba(13,148,136,.3)}
-  .entry-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
-  .entry-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;
-        cursor:pointer;font-family:inherit;box-shadow:var(--shadow-sm);transition:.15s;
-        display:flex;flex-direction:column;gap:7px;align-items:flex-start;text-align:left}
-  .entry-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
-  .entry-card .g-ico{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;
-        font-size:1.4rem}
-  .entry-card.emergency .g-ico{background:var(--red-soft);box-shadow:0 4px 14px rgba(225,29,72,.22)}
-  .entry-card.routine .g-ico{background:var(--blue-soft);box-shadow:0 4px 14px rgba(37,99,235,.22)}
-  .entry-card b{font-size:.98rem;letter-spacing:-.01em}
+  .subtabs{display:flex;gap:7px;background:var(--surface);border-radius:15px;
+        padding:6px;margin-bottom:16px;box-shadow:var(--neu-in-sm);overflow-x:auto}
+  .subtab{border:none;background:transparent;color:var(--mut);border-radius:11px;
+        padding:9px 16px;font-weight:700;font-size:.87rem;cursor:pointer;white-space:nowrap;
+        font-family:inherit;transition:.15s}
+  .subtab:hover{color:var(--txt)}
+  .subtab.active{background:linear-gradient(135deg,#0891B2,#0E7490);color:#fff;
+        box-shadow:4px 4px 12px rgba(8,145,178,.4)}
+  .entry-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+  .entry-card{background:var(--surface);border:none;border-radius:18px;padding:20px;
+        cursor:pointer;font-family:inherit;box-shadow:var(--neu);transition:.15s;
+        display:flex;flex-direction:column;gap:8px;align-items:flex-start;text-align:left;
+        color:var(--txt)}
+  .entry-card:hover{transform:translateY(-2px)}
+  .entry-card:active{box-shadow:var(--neu-in)}
+  .entry-card .g-ico{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;
+        box-shadow:var(--neu-in-sm)}
+  .entry-card.emergency .g-ico{color:var(--red)}
+  .entry-card.routine .g-ico{color:var(--primary-ink)}
+  .entry-card .g-ico svg{width:26px;height:26px}
+  .entry-card b{font-size:1rem;letter-spacing:-.01em}
   .entry-card p{margin:0;color:var(--mut);font-size:.8rem;line-height:1.5}
-  .status-pill{display:inline-block;border-radius:99px;padding:3px 11px;font-size:.72rem;
-        font-weight:700;letter-spacing:.02em}
+  .status-pill{display:inline-block;border-radius:99px;padding:3px 12px;font-size:.72rem;
+        font-weight:800;letter-spacing:.02em;box-shadow:var(--neu-in-sm)}
   .st-BOOKED{background:var(--amber-soft);color:var(--amber-ink)}
   .st-CHECKED_IN{background:var(--blue-soft);color:var(--blue-ink)}
-  .st-COMPLETED{background:var(--green-soft);color:var(--green-ink)}
-  .st-PAID{background:var(--green-soft);color:var(--green-ink)}
+  .st-COMPLETED{background:var(--green-soft);color:var(--accent-ink)}
+  .st-PAID{background:var(--green-soft);color:var(--accent-ink)}
   .st-UNPAID{background:var(--red-soft);color:var(--red-ink)}
-  .st-CANCELLED{background:#eef1f6;color:var(--faint)}
-  .dep-chip,.slot-chip{cursor:pointer;font-size:.8rem;font-weight:700}
-  .dep-chip:hover,.slot-chip:hover{border-color:var(--teal)}
-  .dep-chip.sel,.slot-chip.sel{background:var(--teal);color:#fff;border-color:var(--teal)}
-  .slot-chip:disabled{opacity:.4;cursor:not-allowed}
-  @media (max-width:520px){.entry-cards{grid-template-columns:1fr}}
-  @media (max-width:480px){
+  .st-CANCELLED{background:#DCE9EC;color:var(--faint)}
+  .dep-chip,.slot-chip{cursor:pointer;font-size:.8rem;font-weight:700;padding:7px 14px}
+  .dep-chip:hover,.slot-chip:hover{color:var(--primary-ink)}
+  .dep-chip.sel,.slot-chip.sel{background:linear-gradient(135deg,#0891B2,#0E7490);
+        color:#fff;box-shadow:4px 4px 12px rgba(8,145,178,.4)}
+  .slot-chip:disabled{opacity:.45;cursor:not-allowed;box-shadow:var(--neu-in-sm)}
+  @media (max-width:520px){
     .bars{grid-template-columns:repeat(2,1fr)}
     .gauge{grid-template-columns:repeat(3,1fr)}
     .brand h1{font-size:1rem}
     .hero{padding:20px 18px 24px}
     .hero .ecg{width:100%;opacity:.5}
     header{top:34px;padding:10px 14px}
+    .entry-cards{grid-template-columns:1fr}
   }
   </style>
 </head>
@@ -242,7 +254,7 @@
 <div id="safety">⚠️ Prototype decision-support tool. In a real emergency call 112 / 108.</div>
 <header>
   <div class="brand">
-    <div class="logo">✚</div>
+    <div class="logo"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3-8 4 16 3-8h6"/></svg></div>
     <div>
       <h1>Prana<span>AI</span> — Mountain Emergency Grid</h1>
       <small>Golden-hour decision support · SMVDU Ideathon</small>
@@ -250,9 +262,9 @@
   </div>
   <nav>
     <span class="chip role-chip" id="roleChip"></span>
-    <button class="btn ghost" id="openWebcam">📷 ER Vision</button>
-    <button class="btn ghost" id="openSms">📶 SMS mode</button>
-    <button class="btn ghost" id="menuBtn" title="Menu">☰</button>
+    <button class="btn ghost" id="openWebcam">ER Vision</button>
+    <button class="btn ghost" id="openSms">SMS mode</button>
+    <button class="btn ghost" id="menuBtn" title="Menu" aria-label="Open menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   </nav>
 </header>
 
@@ -262,8 +274,8 @@
     <p>Prana AI classifies the emergency, forecasts ICU capacity 60 minutes ahead, and locks a
        bed at the hospital most likely to save a life — across the mountains of Jammu &amp; Kashmir.</p>
     <div class="pills">
-      <span class="pill">🚑 ESI triage</span><span class="pill">📈 60-min ICU forecast</span>
-      <span class="pill">🏔 Mountain-aware routing</span><span class="pill">📶 Works on 2G/SMS</span>
+      <span class="pill">ESI triage</span><span class="pill">60-min ICU forecast</span>
+      <span class="pill">Mountain-aware routing</span><span class="pill">Works on 2G/SMS</span>
     </div>
     <svg class="ecg" viewBox="0 0 600 90" aria-hidden="true">
       <path class="fade" d="M0 50 H70 L84 50 L96 16 L110 78 L124 50 H190 L204 50 L216 26 L228 66 L240 50 H310 L324 50 L336 12 L350 82 L364 50 H430 L444 50 L456 28 L468 64 L480 50 H600"/>
@@ -273,19 +285,19 @@
   <!-- ============================== PATIENT ============================== -->
   <section id="tab-patient">
     <div class="subtabs">
-      <button class="subtab active" data-sub="home">🏠 Home</button>
-      <button class="subtab" data-sub="appts">📅 Appointments</button>
-      <button class="subtab" data-sub="records">🗂 My records</button>
+      <button class="subtab active" data-sub="home">Home</button>
+      <button class="subtab" data-sub="appts">Appointments</button>
+      <button class="subtab" data-sub="records">My records</button>
     </div>
 
     <div id="sub-home">
       <div class="entry-cards">
         <button class="entry-card emergency" id="entryEmergency">
-          <span class="g-ico">🚨</span><b>Emergency help</b>
+          <span class="g-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg></span><b>Emergency help</b>
           <p>Triage symptoms, find the right hospital, lock an ICU bed — now.</p>
         </button>
         <button class="entry-card routine" id="entryAppts">
-          <span class="g-ico">📅</span><b>Book an appointment</b>
+          <span class="g-ico"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg></span><b>Book an appointment</b>
           <p>Routine OPD visit: pick hospital, department and slot; check in with your token.</p>
         </button>
       </div>
@@ -300,7 +312,7 @@
           </select>
         </div>
         <div style="flex:0;display:flex;align-items:flex-end">
-          <button class="btn" id="micBtn" type="button">🎤 Speak</button>
+          <button class="btn" id="micBtn" type="button" aria-label="Speak"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg> Speak</button>
         </div>
       </div>
       <label>Symptoms (type in English / हिन्दी / Hinglish — Dogri via typed text)</label>
@@ -314,7 +326,7 @@
       </div>
       <p id="micNote" class="excl hidden">Voice input is not supported in this browser — please type.</p>
       <div style="margin-top:12px">
-        <button class="btn primary" id="triageBtn">🚑 Triage</button>
+        <button class="btn primary" id="triageBtn">Start triage</button>
       </div>
     </div>
 
@@ -353,7 +365,7 @@
         </div>
         <label>Reason for visit</label>
         <input id="bkReason" placeholder="e.g. BP review, knee pain">
-        <div style="margin-top:14px"><button class="btn primary" id="bkBtn">📅 Book appointment</button></div>
+        <div style="margin-top:14px"><button class="btn primary" id="bkBtn">Book appointment</button></div>
       </div>
       <div id="bkTicket" class="hidden"></div>
     </div>
@@ -384,14 +396,14 @@
         <div><label>Username</label><input id="loginUser" value="staff" autocomplete="username"></div>
         <div><label>Password</label><input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
       </div>
-      <div style="margin-top:14px"><button class="btn primary" id="loginBtn">🔐 Sign in</button></div>
+      <div style="margin-top:14px"><button class="btn primary" id="loginBtn">Sign in</button></div>
       <p class="excl" style="margin-top:10px">Demo credentials — username <b>staff</b>, password <b>prana123</b>.
          Prototype-only auth; production would use the facility identity provider.</p>
     </div>
     <div id="dashPanels" class="hidden">
       <div class="subtabs">
-        <button class="subtab active" data-dsub="er">🚨 ER board</button>
-        <button class="subtab" data-dsub="clinic">🗓 Clinic desk</button>
+        <button class="subtab active" data-dsub="er">ER board</button>
+        <button class="subtab" data-dsub="clinic">Clinic desk</button>
       </div>
       <div id="erBoard">
       <div class="card">
@@ -442,7 +454,7 @@
 <!-- ============================== WEBCAM MODAL ============================== -->
 <div class="overlay" id="webcamModal">
   <div class="modal">
-    <h3>📷 ER crowd counting (browser-side capture — R-03)</h3>
+    <h3>ER crowd counting (browser-side capture — R-03)</h3>
     <label>Hospital</label>
     <select id="visionHosp"></select>
     <video id="cam" autoplay playsinline muted style="margin-top:10px"></video>
@@ -464,7 +476,7 @@
 <!-- ============================== SMS MODAL ============================== -->
 <div class="overlay" id="smsModal">
   <div class="modal">
-    <h3>📶 Offline SMS / USSD packet simulator</h3>
+    <h3>Offline SMS / USSD packet simulator</h3>
     <label>Packet</label>
     <textarea id="smsPacket">PRANA#SOS#LAT:32.99#LON:74.94#SYM:CHEST_PAIN#AGE:58</textarea>
     <div class="row" style="margin-top:10px">
@@ -478,19 +490,19 @@
 <!-- ============================== MENU DRAWER ============================== -->
 <div class="overlay" id="menuDrawer">
   <div class="modal" style="max-width:420px">
-    <h3>☰ Menu</h3>
+    <h3>Menu</h3>
     <div class="menu-role">
       <span class="chip">Current view: <b id="menuRole">—</b></span>
     </div>
     <div class="menu-links">
-      <button class="menu-link" data-role="patient">🧑 Switch to Patient view</button>
-      <button class="menu-link" data-role="hospital">🏥 Switch to ER / Clinic staff</button>
+      <button class="menu-link" data-role="patient">Switch to Patient view</button>
+      <button class="menu-link" data-role="hospital">Switch to ER / Clinic staff</button>
     </div>
     <div class="menu-links">
-      <button class="menu-link" id="mEmergency">🚨 Emergency mode</button>
-      <button class="menu-link" id="mAppts">📅 Book an appointment</button>
-      <button class="menu-link" id="mRecords">🗂 My visits &amp; bills</button>
-      <button class="menu-link" id="mSms">📶 SMS / offline mode</button>
+      <button class="menu-link" id="mEmergency">Emergency mode</button>
+      <button class="menu-link" id="mAppts">Book an appointment</button>
+      <button class="menu-link" id="mRecords">My visits &amp; bills</button>
+      <button class="menu-link" id="mSms">SMS / offline mode</button>
     </div>
     <div style="text-align:right;margin-top:6px"><button class="btn ghost" data-close>Close</button></div>
   </div>
@@ -499,7 +511,7 @@
 <!-- ============================== COMPLETE VISIT MODAL ============================== -->
 <div class="overlay" id="completeModal">
   <div class="modal">
-    <h3>🩺 Complete visit &amp; generate bill</h3>
+    <h3>Complete visit &amp; generate bill</h3>
     <label>Diagnosis (required)</label>
     <input id="cvDiag" placeholder="e.g. Hypertension, controlled">
     <label>Consultation notes</label>
@@ -519,11 +531,11 @@
 <!-- ============================== PAYMENT MODAL ============================== -->
 <div class="overlay" id="payModal">
   <div class="modal" style="max-width:360px">
-    <h3>💳 Collect payment</h3>
+    <h3>Collect payment</h3>
     <div class="chips">
-      <button class="btn" onclick="doPay('cash')">💵 Cash</button>
-      <button class="btn" onclick="doPay('upi')">📱 UPI</button>
-      <button class="btn" onclick="doPay('card')">💳 Card</button>
+      <button class="btn" onclick="doPay('cash')">Cash</button>
+      <button class="btn" onclick="doPay('upi')">UPI</button>
+      <button class="btn" onclick="doPay('card')">Card</button>
     </div>
     <div style="text-align:right;margin-top:10px"><button class="btn ghost" data-close>Cancel</button></div>
   </div>
@@ -577,7 +589,10 @@ async function fetchJSON(url, opts = {}, timeout = 10000) {
 
 /* ---------------- roles: patient is the default; switch via ☰ menu ---------------- */
 const urlRole = new URLSearchParams(location.search).get("role");
-let ROLE = urlRole || sessionStorage.getItem("prana-role") || "patient";
+const KNOWN_ROLES = ["patient", "hospital"];
+let ROLE = KNOWN_ROLES.includes(urlRole) ? urlRole
+  : KNOWN_ROLES.includes(sessionStorage.getItem("prana-role")) ? sessionStorage.getItem("prana-role")
+  : "patient";
 let authToken = sessionStorage.getItem("prana-token") || null;   // ER staff session (server-verified)
 let staffHid = sessionStorage.getItem("prana-staff-hid") || null;
 
@@ -596,7 +611,7 @@ function applyRole(role) {
   $("#tab-dash").classList.toggle("hidden", role !== "hospital");
   $("#openWebcam").classList.toggle("hidden", role !== "hospital");  // ER crowd vision is staff-side
   $("#openSms").classList.toggle("hidden", role !== "patient");      // offline SMS packet is patient-side
-  $("#roleChip").textContent = role === "hospital" ? "🏥 ER Staff" : "🧑 Patient";
+  $("#roleChip").textContent = role === "hospital" ? "ER Staff" : "Patient";
   $("#menuRole").textContent = role === "hospital" ? "ER / Clinic staff" : "Patient";
   applyAuthState();
 }
@@ -687,7 +702,7 @@ function renderTriage(t) {
     <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${s}</span>`).join("")
       || '<span class="chip">no keyword match</span>'}</div>
     ${t.escalation_reasons?.length ? `<div class="chips">${t.escalation_reasons.map(r => `<span class="chip" style="border-color:var(--amber)">⚠ ${r}</span>`).join("")}</div>` : ""}
-    <div class="advice">🩺 ${t.advice}</div>`;
+    <div class="advice">${t.advice}</div>`;
   $("#triageResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -787,12 +802,12 @@ async function renderHospitalList(r, pos) {
         ${bar(rec.mode_hint = "ER Wait", rec.score_breakdown.er_wait ?? rec.score_breakdown.queue ?? 0)}
       </div>
       ${(rec.warnings || []).map(w => `<div class="warn">⚠ ${w}</div>`).join("")}
-      ${rec.rank === 1 && r.mode === "RED" ? `<div style="margin-top:10px"><button class="btn primary" onclick="dispatchSOS()">🚨 Dispatch SOS &amp; lock bed</button></div>` : ""}
-      ${rec.rank === 1 && r.mode === "GREEN" ? `<div style="margin-top:10px"><button class="btn green" onclick="bookOPD()">🎟 Book token</button></div>` : ""}
+      ${rec.rank === 1 && r.mode === "RED" ? `<div style="margin-top:10px"><button class="btn primary" onclick="dispatchSOS()">Dispatch SOS &amp; lock bed</button></div>` : ""}
+      ${rec.rank === 1 && r.mode === "GREEN" ? `<div style="margin-top:10px"><button class="btn green" onclick="bookOPD()">Book OPD token</button></div>` : ""}
     </div>`).join("");
   $("#excludedList").innerHTML = (r.excluded || []).length
     ? `<div class="card"><h3>Excluded by hard filters</h3><div class="chips">${
-        r.excluded.map(x => `<span class="chip">🚫 ${x.name} — ${x.reason}</span>`).join("")}</div></div>`
+        r.excluded.map(x => `<span class="chip">${x.name} — ${x.reason}</span>`).join("")}</div></div>`
     : "";
   if (r.mode === "GREEN") { $("#dispatchSection").innerHTML = ""; }
 }
@@ -814,7 +829,7 @@ window.dispatchSOS = async function () {
     const d = await fetchJSON(`${API}/api/sos/dispatch`, { method: "POST", body: JSON.stringify(body) });
     $("#dispatchSection").innerHTML = `
       <div class="lockcard card">
-        <h3>🚨 Bed locked at ${rec.name}</h3>
+        <h3>Bed locked at ${rec.name}</h3>
         <p class="excl">lock ${d.lock_id} · status ${d.status} · SOS pushed to ${d.sos_delivered_to_dashboards} dashboard(s)</p>
         <div class="countdown" id="lockCd">15:00</div>
         <p class="excl">Bed held for you. Head to the hospital now — call 108 if the patient worsens.</p>
@@ -852,7 +867,7 @@ window.bookOPD = async function () {
       patient_name: "Demo" }) });
     $("#greenSection").innerHTML = `
       <div class="card">
-        <h3>🎟 OPD token — ${b.facility.name}</h3>
+        <h3>OPD token — ${b.facility.name}</h3>
         <div class="token">${b.token}</div>
         <p class="excl" style="margin-top:10px">${b.facility.distance_km} km away · queue ${b.queue_length} ·
            expected wait ~${b.predicted_wait_min} min · valid until ${b.valid_until}</p>
@@ -960,7 +975,7 @@ function renderLocks(locks) {
       <div class="top"><b>${esc(l.lock_id)}</b>
         <span class="countdown" style="font-size:1.1rem" id="cd-${esc(l.lock_id)}"></span></div>
       <p class="excl">patient: ${esc(l.patient_ref)} · since ${esc(l.created_at)}</p>
-      <button class="btn green" onclick="lockAct('${esc(l.lock_id)}','confirm')">✔ Confirm arrival</button>
+      <button class="btn green" onclick="lockAct('${esc(l.lock_id)}','confirm')">Confirm arrival</button>
       <button class="btn ghost" onclick="lockAct('${esc(l.lock_id)}','release')">Release</button>
     </div>`).join("") : "<p class='excl'>No active locks.</p>";
   (locks || []).forEach(l => startCountdown(`cd-${l.lock_id}`, l.expires_at));
@@ -979,17 +994,17 @@ function sosCard(d) {
   div.className = "sos"; div.id = "sos-" + d.lock_id;
   div.innerHTML = `
     <div class="meta">
-      <div><b style="font-size:1.05rem">🚨 ${esc(p.name) || "Unknown"}, ${esc(p.age) ?? "?"}${p.sex ? "/" + esc(p.sex) : ""}</b>
+      <div><b style="font-size:1.05rem">${esc(p.name) || "Unknown"}, ${esc(p.age) ?? "?"}${p.sex ? "/" + esc(p.sex) : ""}</b>
         <span class="badge esi${t.esi_level}" style="margin-left:8px">ESI ${t.esi_level ?? "?"}</span></div>
       <div>ETA <b style="font-size:1.2rem">${d.eta_min ?? "?"} min</b></div>
       <div class="countdown" style="font-size:1.2rem" id="cd-sos-${esc(d.lock_id)}"></div>
     </div>
     <div class="chips">${(t.matched_symptoms || []).map(s => `<span class="chip">${esc(s)}</span>`).join("")}
       <span class="chip">${esc(t.category) || ""}</span></div>
-    ${d.abha_summary ? `<details><summary>🪪 ABHA summary (FHIR)</summary><pre>${
+    ${d.abha_summary ? `<details><summary>ABHA summary (FHIR)</summary><pre>${
         JSON.stringify(d.abha_summary, null, 1)}</pre></details>` : ""}
     <div style="margin-top:10px">
-      <button class="btn green" onclick="lockAct('${d.lock_id}','confirm')">✔ Patient arrived</button>
+      <button class="btn green" onclick="lockAct('${d.lock_id}','confirm')">Patient arrived</button>
       <button class="btn ghost" onclick="lockAct('${d.lock_id}','release')">Release</button>
     </div>`;
   $("#sosList").prepend(div);
@@ -1166,7 +1181,7 @@ $("#bkBtn").addEventListener("click", async () => {
     const r = await fetchJSON(`${API}/api/clinic/appointments`, { method: "POST", body: JSON.stringify(body) });
     const a = r.appointment, h = (window.__hospitalIndex || {})[a.hospital_id];
     $("#bkTicket").classList.remove("hidden");
-    $("#bkTicket").innerHTML = `<div class="card"><h3>✅ Appointment confirmed</h3>
+    $("#bkTicket").innerHTML = `<div class="card"><h3>Appointment confirmed</h3>
       <div class="token">${esc(a.appt_id)}</div>
       <p class="excl" style="margin-top:12px">${esc(a.doctor)} · ${esc(a.department)} ·
         ${esc(h ? h.name : a.hospital_id)}<br>${a.date} at ${a.slot} — show this ID at the
@@ -1219,15 +1234,15 @@ async function loadDaySheet() {
     $("#cdList").innerHTML = rows.length ? rows.map(a => {
       let acts = "";
       if (a.status === "BOOKED")
-        acts = `<button class="btn" onclick="checkinAppt('${a.appt_id}')">✔ Check in</button>`;
+        acts = `<button class="btn" onclick="checkinAppt('${a.appt_id}')">Check in</button>`;
       else if (a.status === "CHECKED_IN")
-        acts = `<button class="btn primary" onclick="openComplete('${a.appt_id}')">🩺 Complete visit</button>`;
+        acts = `<button class="btn primary" onclick="openComplete('${a.appt_id}')">Complete visit</button>`;
       else if (a.bill)
         acts = `<span class="status-pill st-${a.bill.status}">₹${a.bill.total_inr} · ${a.bill.status}</span>
           ${a.bill.status === "UNPAID" ? `<button class="btn green" onclick="payBill('${a.bill.bill_id}')">Collect payment</button>` : ""}`;
       return `<div class="hosp"><div class="top"><b>${a.slot} · ${esc(a.patient_name)}</b>
         <span class="status-pill st-${a.status}">${a.status.replace("_", " ")}</span></div>
-        <p class="excl" style="margin:6px 0">${esc(a.department)} · ${esc(a.doctor)} · 📞 ${esc(a.patient_phone)}${a.reason ? " · " + esc(a.reason) : ""}${a.bill ? ` · bill ${esc(a.bill.bill_id)}` : ""}</p>
+        <p class="excl" style="margin:6px 0">${esc(a.department)} · ${esc(a.doctor)} · ${esc(a.patient_phone)}${a.reason ? " · " + esc(a.reason) : ""}${a.bill ? ` · bill ${esc(a.bill.bill_id)}` : ""}</p>
         ${acts ? `<div class="chips">${acts}</div>` : ""}</div>`;
     }).join("") : "<p class='excl card'>No appointments for this date.</p>";
   } catch (e) { handleAuthError(e); toast(e.message, "err"); }
