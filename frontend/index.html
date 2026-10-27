@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prana AI — Mountain Emergency Grid</title>
+<meta name="theme-color" content="#0891B2">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       onerror="window.__noLeaflet=true">
 <style>
@@ -1285,6 +1289,12 @@ window.doPay = async function (method) {
     loadDaySheet();
   } catch (e) { handleAuthError(e); toast(e.message, "err"); }
 };
+
+/* ---------------- PWA: installable app shell (scope amendment; secure contexts only) ---------------- */
+if ("serviceWorker" in navigator && (location.protocol === "https:" ||
+    ["localhost", "127.0.0.1"].includes(location.hostname))) {
+  navigator.serviceWorker.register("/sw.js").catch(() => { /* offline install is optional */ });
+}
 </script>
 </body>
 </html>

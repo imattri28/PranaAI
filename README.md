@@ -23,10 +23,29 @@ After the first build everything runs offline (R-07); map tiles are the only onl
 The frontend opens on the **patient view** by default (no login — seconds matter).
 The **☰ menu** (top right) switches to the **ER / Clinic staff** view, which requires
 sign-in. Demo credentials: username `staff`, password `prana123` (override with
-`STAFF_PASSWORD`; sessions are HMAC-signed, 12 h TTL, invalidated by backend restarts).
+`STAFF_PASSWORD`; sessions are HMAC-signed, 12 h TTL, and now survive restarts because
+`AUTH_SECRET` is pinned in `docker-compose.yml` — override it before any real use).
 Staff-guarded endpoints: lock confirm/release, crowd vision, active-lock list, ER
 WebSocket, and all clinic-desk operations (check-in, encounter completion, payments,
 patient registry).
+
+**Installable app (PWA, user-directed):** patients can "download" the app via the
+browser's *Install / Add to Home Screen*. This adds two tiny static files beside the
+single-file frontend — `manifest.webmanifest` and `sw.js` (plus generated PNG icons) —
+served by the same nginx container; `index.html` itself stays one file with all app
+CSS/JS inline, so R-10's no-build-step, no-npm intent is preserved. The service worker
+caches only the app shell: **`/api/*` is never cached** (triage, locks and clinic data
+must be live), and offline the app still opens with the R-18 fallback list.
+
+**Deploying beyond localhost (checklist):** the defaults above are demo-only. Before
+exposing the stack on a network: (1) override `AUTH_SECRET`, `STAFF_PASSWORD` and the
+`STAFF_SALT` default in `backend/hospital_data.py` via env; (2) serve the frontend over
+HTTPS behind a TLS reverse proxy — browsers require a secure context for the service
+worker/install prompt anyway (plain `localhost` is exempt); (3) remove the
+`"8000:8000"` port publish for `prana-backend` so the API is only reachable through the
+frontend proxy; (4) the clinic database lives in the `prana-data` volume at
+`/data/prana.db` — include it in backups; (5) everything remains **synthetic demo data**
+(§9.7) — do not enter real patient information into the prototype.
 
 **Post-prototype scope (user-directed):** beyond emergency triage, the grid now covers
 routine care modeled on OpenEMR's workflow — patients book OPD appointments
