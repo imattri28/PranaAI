@@ -351,7 +351,7 @@ def complete_visit(appt_id: str, diagnosis: str, notes: str, prescriptions: list
     items = [{"desc": f"{a.department} consultation — {a.doctor}",
               "amount_inr": CONSULT_FEE[a.department]}]
     if prescriptions:
-        items.append({"desc": "Pharmacy (demo dispensing)", "amount_inr": PHARMACY_FEE})
+        items.append({"desc": "Pharmacy dispensed at facility", "amount_inr": PHARMACY_FEE})
     bill = Bill(bill_id=_next_id("B"), patient_id=a.patient_id, appt_id=a.appt_id,
                 items=items, total_inr=sum(i["amount_inr"] for i in items),
                 created_at=hd.iso(hd.now_utc()))

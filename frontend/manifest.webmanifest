@@ -1,7 +1,7 @@
 {
   "name": "Prana AI — Mountain Emergency Grid",
   "short_name": "Prana AI",
-  "description": "Golden-hour decision support: ESI triage, 60-min ICU forecast, mountain-aware hospital routing and OPD appointments for Jammu & Kashmir.",
+  "description": "Emergency triage, 60-min ICU forecast, mountain-aware hospital routing and OPD appointments across Jammu & Kashmir.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",

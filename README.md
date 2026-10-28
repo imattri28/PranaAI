@@ -80,7 +80,7 @@ This file is the **single source of truth** for building Prana AI. It is written
 | **R-06** | **Single-command run:** `docker compose up --build` MUST build and start everything with no manual steps, no `.env` required, and no host-installed Python. |
 | **R-07** | **Offline-capable demo.** After the first build, the backend MUST run with no internet. (Frontend map tiles and CDN scripts are the only allowed online dependencies; see R-18 for the degraded-map fallback.) |
 | **R-08** | **Deterministic demo data.** All randomness MUST use a fixed seed (`42`) unless a request supplies a `seed`, so demos are reproducible. |
-| **R-09** | **Safety copy.** UI MUST show a visible banner: *"Prototype decision-support tool. In a real emergency call 112 / 108."* |
+| **R-09** | **Safety copy.** UI MUST show a visible emergency advisory containing *112 / 108*. *[Amended 2026-10-28, user-directed: the banner reads "In a medical emergency, call 112 / 108 now." — prototype/ideathon wording was removed from the UI so the product presents as a real service; the prototype-not-a-medical-device and synthetic-data disclaimers live in this README (§9.7) instead of the interface.]* |
 | **R-10** | **Frontend is one file:** `frontend/index.html` (inline CSS + JS, CDN allowed only for Leaflet). No build step, no npm. |
 | **R-11** | **Pinned Python dependencies** in `requirements.txt`; the image MUST build on `python:3.11-slim` (linux/amd64 and linux/arm64). |
 | **R-12** | **API prefix and shape.** All REST routes live under `/api`. All errors use the envelope in [Section 7.1](#71-conventions). |
