@@ -20,6 +20,16 @@ No `.env` is required. Optional overrides: `ENABLE_YOLO=false` (force HOG/heuris
 `LOCK_TTL_SECONDS=20` (short locks for testing expiry), `SEED=42` (demo determinism).
 After the first build everything runs offline (R-07); map tiles are the only online extra.
 
+### Frontend visual system
+
+The frontend keeps its no-build, single-file runtime contract while using a calm,
+responsive health-tech visual system. Runtime tokens and interaction styles remain
+inline in `frontend/index.html`; the reference values are also recorded in
+[`frontend/design-tokens.json`](frontend/design-tokens.json). The redesign adds
+system dark mode, mobile-safe 112 / 108 access, keyboard-visible focus states,
+quick symptom chips and a non-blocking hospital
+availability state. No backend routes, request shapes, or API contracts change.
+
 The frontend opens on the **patient view** by default (no login — seconds matter).
 The **☰ menu** (top right) switches to the **ER / Clinic staff** view, which requires
 sign-in. Demo credentials: username `staff`, password `prana123` (override with
