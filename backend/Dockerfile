@@ -1,12 +1,17 @@
 FROM python:3.11-slim
 WORKDIR /app
+ARG ENABLE_YOLO_BUILD=true
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --no-cache-dir --retries 10 --timeout 120 torch torchvision --index-url https://download.pytorch.org/whl/cpu \
- && pip install --no-cache-dir --retries 10 --timeout 120 -r requirements.txt
-# Pre-fetch YOLO weights at build time so runtime is offline-safe (R-07). Failure must NOT break the build.
-RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')" || echo "YOLO weights unavailable, HOG fallback will be used"
+RUN if [ "$ENABLE_YOLO_BUILD" = "true" ]; then \
+        pip install --no-cache-dir --retries 10 --timeout 120 torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+        && pip install --no-cache-dir --retries 10 --timeout 120 -r requirements.txt \
+        && (python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')" || echo "YOLO weights unavailable, HOG fallback will be used"); \
+    else \
+        grep -v "ultralytics" requirements.txt > reqs_light.txt \
+        && pip install --no-cache-dir --retries 10 --timeout 120 -r reqs_light.txt; \
+    fi
 COPY . .
 # Pre-train bed model at build time; runtime retrains if file is missing.
 RUN python -c "import ml_predictor as m; m.train_and_save()" || true

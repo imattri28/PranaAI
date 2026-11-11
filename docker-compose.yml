@@ -13,8 +13,15 @@ services:
       # Demo defaults, documented in the README — override all three before real use:
       - AUTH_SECRET=${AUTH_SECRET:-prana-demo-auth-secret-change-me}
       - STAFF_PASSWORD=${STAFF_PASSWORD:-prana123}
+      # --- Phase 2 (all optional; each falls back to a deterministic path when unset) ---
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}     # empty = conversational triage falls back to rules
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-1.5-flash}
+      - OSRM_URL=${OSRM_URL:-}                 # empty = haversine routing; set to http://osrm:5000 for road routes
+      - CIRCLE_SECRET=${CIRCLE_SECRET:-prana-demo-circle-secret-change-me}
     volumes:
       - prana-data:/data
+      - ./backend:/app
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s
@@ -30,6 +37,38 @@ services:
     depends_on:
       prana-backend:
         condition: service_healthy
+    restart: unless-stopped
+
+  # --- Optional: self-hosted OSRM road routing (Phase 2) ---------------------------
+  # NOT started by default. Enable with:  docker compose --profile osrm up -d osrm
+  # and set OSRM_URL=http://osrm:5000 in the environment (or export it for compose).
+  #
+  # One-time data preparation (J&K / northern-India extract from Geofabrik):
+  #   mkdir osrm-data
+  #   curl -L -o osrm-data/region.osm.pbf \
+  #     https://download.geofabrik.de/asia/india/northern-zone-latest.osm.pbf
+  #   docker compose --profile osrm run --rm osrm-prepare
+  # The backend falls back to haversine automatically when OSRM is unreachable.
+  osrm-prepare:
+    image: osrm/osrm-backend:latest
+    profiles: ["osrm"]
+    volumes:
+      - ./osrm-data:/data
+    command: >
+      sh -c "osrm-extract -p /opt/car.lua /data/region.osm.pbf &&
+             osrm-partition /data/region.osrm &&
+             osrm-customize /data/region.osrm"
+    restart: "no"
+
+  osrm:
+    image: osrm/osrm-backend:latest
+    container_name: prana-osrm
+    profiles: ["osrm"]
+    volumes:
+      - ./osrm-data:/data
+    command: osrm-routed --algorithm mld /data/region.osrm
+    ports:
+      - "5000:5000"
     restart: unless-stopped
 
 volumes:

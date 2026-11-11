@@ -79,12 +79,6 @@ def test_route(client):
     assert r.json()["recommendations"], r.json()
 
 
-def test_sms_simulate(client):
-    r = client.post("/api/sms/simulate", json={"packet": "HELP fever vomiting child"})
-    assert r.status_code == 200
-    assert r.json()["ack"].startswith("PRANA#")
-
-
 # ---------------------------------------------------------------- staff auth
 def test_login_rejects_bad_credentials(client):
     assert client.post("/api/auth/login",

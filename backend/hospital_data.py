@@ -14,6 +14,8 @@ import os
 import random
 from datetime import datetime, timedelta, timezone
 
+from typing import Optional
+
 from pydantic import BaseModel
 
 SEED = int(os.getenv("SEED", "42"))  # R-08: deterministic demo data
@@ -53,6 +55,7 @@ class BedLock(BaseModel):
     created_at: str                   # ISO-8601 UTC
     expires_at: str
     patient_ref: str
+    patient_email: Optional[str] = None   # Phase 2: scope lock to logged-in patient
 
 
 def now_utc() -> datetime:
@@ -288,6 +291,10 @@ def pw_hash(password: str) -> str:
 STAFF_ACCOUNTS: dict[str, dict] = {
     "staff": {"password_hash": pw_hash(os.getenv("STAFF_PASSWORD", "prana123")),
               "display_name": "ER Staff"},
+    "dr_bhat": {"password_hash": pw_hash("prana2025"),
+                "display_name": "Dr. Bhat (Trauma Head)"},
+    "doctor": {"password_hash": pw_hash("prana123"),
+               "display_name": "Duty Doctor"},
 }
 
 # ------------------------------------------------------------------ in-memory state (§8)

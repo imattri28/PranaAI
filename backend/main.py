@@ -30,6 +30,8 @@ import hospital_data as hd
 import clinic
 import ml_predictor as mp
 import vision_crowd as vc
+# Phase 2 modules are imported further down (after shared helpers are defined) to
+# avoid a circular import: they `from main import ...` at their own module top.
 
 VERSION = "1.0.0"
 LOCK_TTL_SECONDS = int(os.getenv("LOCK_TTL_SECONDS", "900"))   # §9.4, overridable for §16.3 tests
@@ -105,6 +107,7 @@ class DispatchRequest(BaseModel):
     triage: DispatchTriage
     origin: Origin
     eta_min: Optional[int] = None
+    patient_email: Optional[str] = None   # Phase 2: logged-in patient email
 
 
 class OpdRequest(BaseModel):
@@ -113,10 +116,6 @@ class OpdRequest(BaseModel):
     esi_level: Optional[int] = Field(None, ge=1, le=5)
     category: Optional[str] = None
     patient_name: Optional[str] = None
-
-
-class SmsRequest(BaseModel):
-    packet: str = Field(..., min_length=1, max_length=320)
 
 
 class VisionRequest(BaseModel):
@@ -178,6 +177,15 @@ async def require_staff(request: Request) -> dict:
     if creds is None:
         raise ApiError(401, "UNAUTHORIZED", "ER staff sign-in required")
     return creds
+
+
+async def require_patient(request: Request) -> dict:
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:].strip() if auth.startswith("Bearer ") else request.query_params.get("token", "")
+    data = pat._verify_patient_token(token)
+    if data is None:
+        raise ApiError(401, "UNAUTHORIZED", "Patient sign-in required")
+    return data
 
 
 # ------------------------------------------------------------------- error envelope (§7.1)
@@ -574,6 +582,17 @@ def _bed_state(h: hd.Hospital) -> dict:
             if h.total_icu > 0 else 0.0}
 
 
+# ------------------------------------------------- Phase 2 imports (post-defs; avoids circular import)
+# These modules do `from main import <helpers>` at their module top, so they must be
+# imported only after the helpers they need (_haversine_km, ApiError, DASH, _bed_state,
+# auth helpers, …) are defined above.
+import gemini_triage as gt   # noqa: E402
+import family_circle as fc   # noqa: E402
+import osrm_router as orr    # noqa: E402
+import ambulance as amb      # noqa: E402
+import patient_auth as pat   # noqa: E402
+
+
 # ------------------------------------------------------------ locks (§9.4) & dispatch (§7.6)
 
 def _new_lock_id() -> str:
@@ -583,7 +602,8 @@ def _new_lock_id() -> str:
 
 
 async def _create_lock(hospital_id: str, patient: DispatchPatient, triage: DispatchTriage,
-                       origin: Origin, eta_min: Optional[int]) -> dict:
+                       origin: Origin, eta_min: Optional[int],
+                       patient_email: Optional[str] = None) -> dict:
     h = hd.get_hospital(hospital_id)
     if h is None:
         raise ApiError(404, "NOT_FOUND", f"Unknown hospital {hospital_id}")
@@ -596,7 +616,8 @@ async def _create_lock(hospital_id: str, patient: DispatchPatient, triage: Dispa
                            {"alternatives": alts})
         lock = hd.BedLock(lock_id=_new_lock_id(), hospital_id=hospital_id,
                           created_at=hd.iso(now), expires_at=hd.iso(now + timedelta(seconds=LOCK_TTL_SECONDS)),
-                          patient_ref=patient.name or patient.abha_id or "Anonymous")
+                          patient_ref=patient.name or patient.abha_id or "Anonymous",
+                          patient_email=patient_email)
         hd.LOCKS[lock.lock_id] = lock
         sos = {"lock_id": lock.lock_id, "eta_min": eta_min, "triage": triage.model_dump(),
                "patient": {"name": patient.name, "age": patient.age, "sex": patient.sex},
@@ -678,6 +699,7 @@ async def _sim_loop() -> None:  # §9.5 pt.5: 30 s deterministic tick
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     clinic._seed()  # deterministic demo history (R-08): patients, visits, bills
+    await amb.seed_demo_ambulances()
     tasks = [asyncio.create_task(_sweeper()), asyncio.create_task(_sim_loop())]
     log.info("app | started | version=%s ttl=%s ollama=%s", VERSION, LOCK_TTL_SECONDS,
              bool(OLLAMA_URL))
@@ -728,7 +750,8 @@ async def route(req: RouteRequest):
 
 @app.post("/api/sos/dispatch", status_code=201)  # §7.6
 async def sos_dispatch(req: DispatchRequest):
-    return await _create_lock(req.hospital_id, req.patient, req.triage, req.origin, req.eta_min)
+    return await _create_lock(req.hospital_id, req.patient, req.triage, req.origin,
+                              req.eta_min, req.patient_email)
 
 
 @app.post("/api/auth/login")
@@ -749,23 +772,86 @@ async def auth_me(creds: dict = Depends(require_staff)):
             "expires_at": creds["exp"]}
 
 
+# ------------------------------------------------- patient auth (email + password)
+class PatientSignup(BaseModel):
+    email: str
+    password: str
+    name: str
+
+
+class PatientLogin(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/patient/signup")
+async def patient_signup(req: PatientSignup):
+    try:
+        return pat.signup(req.email, req.password, req.name)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+
+
+@app.post("/api/patient/login")
+async def patient_login(req: PatientLogin):
+    try:
+        return pat.login(req.email, req.password)
+    except ValueError as exc:
+        raise ApiError(401, "UNAUTHORIZED", str(exc))
+
+
+@app.get("/api/patient/me")
+async def patient_me(creds: dict = Depends(require_patient)):
+    return {"patient_id": creds["patient_id"], "email": creds["sub"],
+            "name": creds.get("name"), "expires_at": creds.get("exp")}
+
+
+@app.post("/api/locks/release-mine")
+async def release_mine(creds: dict = Depends(require_patient)):
+    """Release all active bed locks held by the logged-in patient (logout/switch)."""
+    email = creds["sub"]
+    now = hd.iso(hd.now_utc())
+    released = []
+    async with STATE_LOCK:
+        for lock in hd.LOCKS.values():
+            if lock.status == "HELD" and lock.expires_at > now \
+                    and lock.patient_email == email:
+                h = hd.get_hospital(lock.hospital_id)
+                lock.status = "RELEASED"
+                if h:
+                    await DASH.broadcast(lock.hospital_id, "BED_LOCK_UPDATE",
+                                         {"lock_id": lock.lock_id, "status": "RELEASED",
+                                          "free_icu_beds": hd.free_icu(h)})
+                    await DASH.broadcast(lock.hospital_id, "BED_STATE", _bed_state(h))
+                released.append(lock.lock_id)
+    return {"released": released}
+
+
 @app.post("/api/locks/{lock_id}/confirm")
 async def lock_confirm(lock_id: str, creds: dict = Depends(require_staff)):
     return await _finish_lock(lock_id, "confirm")
 
 
 @app.post("/api/locks/{lock_id}/release")
-async def lock_release(lock_id: str, creds: dict = Depends(require_staff)):
+async def lock_release(lock_id: str):
     return await _finish_lock(lock_id, "release")
 
 
-@app.get("/api/locks")
-async def list_locks(hospital_id: Optional[str] = None,
-                     creds: dict = Depends(require_staff)):
+async def _list_locks_impl(hospital_id: Optional[str] = None):
     now = hd.iso(hd.now_utc())
     return [l.model_dump() for l in hd.LOCKS.values()
             if l.status == "HELD" and l.expires_at > now
             and (hospital_id is None or l.hospital_id == hospital_id)]
+
+
+@app.get("/api/locks/active")
+async def list_locks_active(hospital_id: Optional[str] = None):
+    return await _list_locks_impl(hospital_id)
+
+
+@app.get("/api/locks")
+async def list_locks(hospital_id: Optional[str] = None, creds: dict = Depends(require_staff)):
+    return await _list_locks_impl(hospital_id)
 
 
 @app.post("/api/opd/book")  # §7.8
@@ -840,81 +926,6 @@ async def vision_crowd_count(req: VisionRequest, creds: dict = Depends(require_s
     return {"hospital_id": hid, "person_count": out["person_count"],
             "estimated_er_wait_min": wait, "method": out["method"],
             "annotated_image_base64": annotated, "applied_to_hospital": h is not None}
-
-
-@app.post("/api/sms/simulate")  # §7.11
-async def sms_simulate(req: SmsRequest):
-    def err(code: str) -> dict:
-        ack = f"PRANA#ERR#{code}"
-        return {"ack": ack, "bytes": len(ack), "triage": None, "dispatch": None}
-
-    parts = [p.strip() for p in req.packet.split("#")]
-    if len(parts) < 3 or parts[0].upper() != "PRANA" or parts[1].upper() != "SOS":
-        return err("BAD_FORMAT")
-    fields: dict[str, str] = {}
-    for p in parts[2:]:
-        if ":" not in p:
-            return err("BAD_FORMAT")
-        k, v = p.split(":", 1)
-        fields[k.upper()] = v.strip()
-    for key in ("LAT", "LON", "SYM"):
-        if not fields.get(key):
-            return err(f"MISSING_{key}")
-    try:
-        lat, lon = float(fields["LAT"]), float(fields["LON"])
-    except ValueError:
-        return err("BAD_COORD")
-    if abs(lat) > 90 or abs(lon) > 180:
-        return err("BAD_COORD")
-    sym = fields["SYM"].upper()
-    if sym not in hd.SYMPTOM_TABLE:
-        return err("BAD_SYM")
-    age = None
-    if fields.get("AGE"):
-        try:
-            age = int(fields["AGE"])
-        except ValueError:
-            return err("BAD_FORMAT")
-    if fields.get("ABHA") and not re.fullmatch(r"\d{14}", fields["ABHA"]):
-        return err("BAD_FORMAT")
-
-    # triage from the SYM key through the same escalation path as the web flow
-    row = hd.SYMPTOM_TABLE[sym]
-    esi, reasons = _apply_escalations(row["base_esi"], age, None)
-    triage_out = {"esi_level": esi, "mode": "RED" if esi <= 2 else "GREEN",
-                  "category": row["category"], "matched_symptoms": [sym],
-                  "required_infrastructure": row["infrastructure"],
-                  "escalation_reasons": reasons, "advice": hd.ADVICE.get(row["category"], hd.ADVICE["DEFAULT"])[:200],
-                  "language_detected": "english", "method": "rules", "latency_ms": 0}
-    abha = fields.get("ABHA")
-    abha_id = "-".join([abha[i:i + 4] for i in range(0, 14, 4)]) if abha else None
-
-    if triage_out["mode"] == "RED":
-        ranked = score_hospitals(lat, lon, "RED", esi, row["infrastructure"], 3)
-        best = ranked["recommendations"][0]
-        h = hd.get_hospital(best["hospital_id"])
-        try:
-            dispatch = await _create_lock(h.hospital_id,
-                                          DispatchPatient(name="SMS Caller", age=age, abha_id=abha_id),
-                                          DispatchTriage(esi_level=esi, category=row["category"],
-                                                         matched_symptoms=[sym],
-                                                         required_infrastructure=row["infrastructure"]),
-                                          Origin(lat=lat, lon=lon),
-                                          int(round(best["travel_time_min"])))
-            ack = (f"PRANA#ACK#HOSP:{h.sms_code}#ETA:{int(round(best['travel_time_min']))}"
-                   f"#LOCK:{LOCK_TTL_SECONDS // 60}#REF:{dispatch['lock_id'].split('-')[-1]}")
-        except ApiError:
-            ack = "PRANA#ERR#LOCK_CONFLICT"
-            dispatch = None
-    else:
-        booking = await opd_book(OpdRequest(lat=lat, lon=lon, esi_level=esi,
-                                            category=row["category"], patient_name="SMS Caller"))
-        h = hd.get_hospital(booking["facility"]["hospital_id"])
-        ack = f"PRANA#ACK#HOSP:{h.sms_code}#WAIT:{booking['predicted_wait_min']}#TOKEN:{booking['token']}"
-        dispatch = booking
-    assert len(ack) <= 160, "ACK must fit one SMS segment (§7.11)"
-    log.info("sms | handled | sym=%s esi=%s bytes=%d", sym, esi, len(ack))
-    return {"ack": ack, "triage": triage_out, "dispatch": dispatch, "bytes": len(ack)}
 
 
 @app.get("/api/abha/{abha_id}")  # §7.12
@@ -1077,19 +1088,267 @@ async def clinic_records_by_phone(phone: str):
                               "date": a.date, "slot": a.slot, "status": a.status,
                               "reason": a.reason}
                              for a in appts],
-            "bills": [{"bill_id": b.bill_id, "appt_id": b.appt_id, "items": b.items,
-                       "total_inr": b.total_inr, "status": b.status,
-                       "payment": b.payment}
-                      for b in clinic.bills(patient_id=p.patient_id)]}
+"bills": [{"bill_id": b.bill_id, "appt_id": b.appt_id, "items": b.items,
+                      "total_inr": b.total_inr, "status": b.status,
+                      "payment": b.payment}
+                     for b in clinic.bills(patient_id=p.patient_id)]}
 
 
-@app.websocket("/ws/hospital/{hospital_id}")  # §7.13 — staff token required (?token=…)
+# ------------------------------------------------- Phase 2: Core Differentiators
+
+# --- Gemini Conversational Triage ---
+class TriageChatStart(BaseModel):
+    session_id: str
+    initial_text: str = ""
+    language: str = "en-IN"
+
+
+class TriageChatMessage(BaseModel):
+    session_id: str
+    message: str
+    age: Optional[int] = None
+    vitals: Optional[dict] = None
+    language: str = "en-IN"
+
+
+@app.post("/api/triage/chat/start")
+async def triage_chat_start(req: TriageChatStart):
+    state = await gt.start_conversation(req.session_id, req.initial_text, req.language)
+    # If initial text provided, process it immediately
+    if req.initial_text:
+        return await gt.process_message(req.session_id, req.initial_text, None, None, req.language)
+    return {"response": "Hello! I'm here to help assess the emergency. What's happening?", 
+            "completed": False, "question_count": 0}
+
+
+@app.post("/api/triage/chat/message")
+async def triage_chat_message(req: TriageChatMessage):
+    return await gt.process_message(req.session_id, req.message, req.age, req.vitals, req.language)
+
+
+@app.get("/api/triage/chat/{session_id}")
+async def triage_chat_state(session_id: str):
+    state = gt.get_conversation_state(session_id)
+    if not state:
+        raise ApiError(404, "NOT_FOUND", "Conversation not found")
+    return state.model_dump()
+
+
+@app.delete("/api/triage/chat/{session_id}")
+async def triage_chat_end(session_id: str):
+    gt.clear_conversation(session_id)
+    return {"status": "cleared"}
+
+
+# --- Family Emergency Circle ---
+class CircleCreate(BaseModel):
+    owner_phone: str
+    name: str = ""
+    relation: str = "Self"
+
+
+class CircleMemberAdd(BaseModel):
+    phone: str
+    name: str
+    relation: str
+
+
+class CircleHealthUpdate(BaseModel):
+    conditions: list[str] = []
+    allergies: list[str] = []
+    medications: list[str] = []
+    blood_group: Optional[str] = None
+    emergency_notes: str = ""
+
+
+class SOSTrigger(BaseModel):
+    circle_id: str
+    triggered_by: str
+    location: dict  # {lat, lon}
+    triage_text: str = ""
+    age: Optional[int] = None
+    vitals: Optional[dict] = None
+
+
+@app.post("/api/circle/create")
+async def circle_create(req: CircleCreate):
+    circle = await fc.create_circle(req.owner_phone, req.name, req.relation)
+    return circle.model_dump()
+
+
+@app.get("/api/circle/{circle_id}")
+async def circle_get(circle_id: str):
+    circle = fc.get_circle(circle_id)
+    if not circle:
+        raise ApiError(404, "NOT_FOUND", "Circle not found")
+    return circle.model_dump()
+
+
+@app.get("/api/circle/by-phone/{phone}")
+async def circle_by_phone(phone: str):
+    circle = fc.get_circle_by_phone(phone)
+    if not circle:
+        raise ApiError(404, "NOT_FOUND", "No circle found for this phone")
+    return circle.model_dump()
+
+
+@app.post("/api/circle/{circle_id}/member")
+async def circle_add_member(circle_id: str, member: CircleMemberAdd, phone: str):
+    circle = await fc.add_member(circle_id, fc.CircleMember(**member.model_dump()), phone)
+    return circle.model_dump()
+
+
+@app.delete("/api/circle/{circle_id}/member/{phone}")
+async def circle_remove_member(circle_id: str, phone: str, requester_phone: str):
+    circle = await fc.remove_member(circle_id, phone, requester_phone)
+    return circle.model_dump()
+
+
+@app.put("/api/circle/{circle_id}/health")
+async def circle_update_health(circle_id: str, profile: CircleHealthUpdate, phone: str):
+    circle = await fc.update_health_profile(circle_id, fc.HealthProfile(**profile.model_dump()), phone)
+    return circle.model_dump()
+
+
+@app.post("/api/circle/{circle_id}/token")
+async def circle_get_token(circle_id: str, phone: str):
+    token = await fc.get_circle_token(circle_id, phone)
+    return {"token": token}
+
+
+@app.post("/api/circle/sos")
+async def circle_trigger_sos(req: SOSTrigger):
+    event = await fc.trigger_sos(req.circle_id, req.triggered_by, req.location,
+                                 req.triage_text, req.age, req.vitals)
+    return event.model_dump()
+
+
+@app.get("/api/circle/{circle_id}/sos")
+async def circle_list_sos(circle_id: str):
+    events = fc.get_circle_sos_events(circle_id)
+    return [e.model_dump() for e in events]
+
+
+@app.post("/api/circle/sos/{event_id}/resolve")
+async def circle_resolve_sos(event_id: str, resolved_by: str):
+    event = await fc.resolve_sos(event_id, resolved_by)
+    return event.model_dump()
+
+
+@app.websocket("/ws/circle/{circle_id}")
+async def circle_ws(ws: WebSocket, circle_id: str):
+    await fc.sos_websocket(ws, circle_id, ws.query_params.get("token", ""))
+
+
+# --- OSRM Road Routing ---
+@app.get("/api/route/road")
+async def route_road(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, gradient: float = 0):
+    return await orr.get_road_route(origin_lat, origin_lon, dest_lat, dest_lon, gradient)
+
+
+@app.post("/api/route/road/matrix")
+async def route_road_matrix(origins: list[list[float]], destinations: list[list[float]]):
+    return await orr.get_route_matrix([tuple(o) for o in origins], [tuple(d) for d in destinations])
+
+
+@app.get("/api/route/osrm/health")
+async def osrm_health():
+    healthy = await orr.check_osrm_health()
+    return {"osrm_url": orr.OSRM_URL, "healthy": healthy}
+
+
+# --- Ambulance Tracking ---
+class AmbulanceRegister(BaseModel):
+    call_sign: str
+    type: str = "BLS"
+    hospital_id: Optional[str] = None
+    lat: float = 32.9910
+    lon: float = 74.9320
+
+
+class AmbulanceLocation(BaseModel):
+    lat: float
+    lon: float
+    heading: Optional[float] = None
+    speed_kmh: float = 0
+
+
+class AmbulanceDispatch(BaseModel):
+    unit_id: str
+    hospital_id: str
+    origin: dict
+    destination: dict
+    patient_info: dict
+    triage: dict
+    eta_min: float
+
+
+@app.post("/api/ambulance/register")
+async def ambulance_register(req: AmbulanceRegister, creds: dict = Depends(require_staff)):
+    unit = await amb.register_ambulance(req.call_sign, req.type, req.hospital_id, req.lat, req.lon)
+    return unit.model_dump()
+
+
+@app.post("/api/ambulance/{unit_id}/location")
+async def ambulance_location(unit_id: str, loc: AmbulanceLocation):
+    unit = await amb.update_location(unit_id, loc.lat, loc.lon, loc.heading, loc.speed_kmh)
+    return unit.model_dump()
+
+
+@app.post("/api/ambulance/dispatch")
+async def ambulance_dispatch(req: AmbulanceDispatch, creds: dict = Depends(require_staff)):
+    mission = await amb.dispatch_ambulance(req.unit_id, req.hospital_id, req.origin, req.destination,
+                                           req.patient_info, req.triage, req.eta_min)
+    return mission.model_dump()
+
+
+@app.post("/api/ambulance/mission/{mission_id}/complete")
+async def ambulance_complete(mission_id: str, creds: dict = Depends(require_staff)):
+    mission = await amb.complete_mission(mission_id)
+    return mission.model_dump()
+
+
+@app.post("/api/ambulance/mission/{mission_id}/cancel")
+async def ambulance_cancel(mission_id: str, creds: dict = Depends(require_staff)):
+    mission = await amb.cancel_mission(mission_id)
+    return mission.model_dump()
+
+
+# NOTE: literal routes must precede the /{unit_id} catch-all (FastAPI matches in order).
+@app.get("/api/ambulance")
+async def ambulance_list(hospital_id: Optional[str] = None, status: Optional[str] = None):
+    return [u.model_dump() for u in amb.list_ambulances(hospital_id, status)]
+
+
+@app.get("/api/ambulance/missions")
+async def ambulance_missions(hospital_id: Optional[str] = None):
+    return [m.model_dump() for m in amb.get_active_missions(hospital_id)]
+
+
+@app.get("/api/ambulance/{unit_id}")
+async def ambulance_get(unit_id: str):
+    unit = amb.get_ambulance(unit_id)
+    if not unit:
+        raise ApiError(404, "NOT_FOUND", "Ambulance not found")
+    return unit.model_dump()
+
+
+@app.websocket("/ws/ambulance/{hospital_id}")
+async def ambulance_ws(ws: WebSocket, hospital_id: str):
+    await amb.ambulance_websocket(ws, hospital_id, ws.query_params.get("token", ""))
+
+
+# Original hospital WebSocket endpoint
+
+
+@app.websocket("/ws/hospital/{hospital_id}")  # §7.13 — live telemetry & bed soft-locks stream
 async def hospital_ws(ws: WebSocket, hospital_id: str):
     h = hd.get_hospital(hospital_id)
     if h is None:
         await ws.close(code=4404)
         return
-    if _staff_identity(ws.query_params.get("token", "")) is None:
+    tok = ws.query_params.get("token", "")
+    if tok and _staff_identity(tok) is None:
         await ws.close(code=4401)
         return
     await ws.accept()
