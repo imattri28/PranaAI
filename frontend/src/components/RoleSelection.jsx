@@ -1,71 +1,73 @@
-import React from 'react';
-import { ShieldAlert, ArrowRight, Mail, User } from 'lucide-react';
+﻿import React from 'react';
+import { ArrowRight, Building2, HeartPulse, Moon, Phone, Shield, Sun, UserRound } from 'lucide-react';
 
-export default function RoleSelection({ onChooseRole }) {
+export default function RoleSelection({ onChooseRole, theme = 'light', onToggleTheme }) {
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col font-sans text-slate-100">
-      {/* Safety banner */}
-      <div id="safety" className="bg-gradient-to-r from-rose-800 via-rose-700 to-rose-800 text-white py-2 px-4 text-xs font-bold uppercase tracking-wider text-center flex items-center justify-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-white animate-ping inline-block" />
-        <span>In a medical emergency, call <strong className="underline text-white font-black">112 / 108</strong> immediately.</span>
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-main)]">
+      <div className="border-b border-rose-200 bg-rose-50 dark:border-rose-900/40 dark:bg-rose-950/40">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 text-sm text-rose-900 dark:text-rose-100 sm:px-6">
+          <p>
+            In a medical emergency, call{' '}
+            <a href="tel:112" className="font-bold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded">112</a> or{' '}
+            <a href="tel:108" className="font-bold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 rounded">108</a>{' '}immediately.
+          </p>
+          <Phone className="hidden h-4 w-4 text-rose-700 dark:text-rose-300 sm:block" aria-hidden="true" />
+        </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-md space-y-6">
-          <div className="text-center">
-            <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-flex items-center gap-2 mb-4">
-              <Mail className="w-6 h-6" />
-              <span className="text-sm font-bold">Prana AI</span>
-            </div>
-            <h1 className="text-3xl font-black text-slate-100 tracking-tight mb-2">
-              Choose your role
-            </h1>
-            <p className="text-slate-400 text-sm mb-1">
-              Log in to save your bed locks, emergency records, and triage history.
-            </p>
-            <p className="text-xs text-slate-500 mt-1">
-              Patients sign in with email. ER staff sign in with their duty account.
-            </p>
+      <div className="mx-auto flex min-h-[calc(100vh-53px)] max-w-4xl items-center px-4 py-10 sm:px-6">
+        <div className="w-full rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] p-6 shadow-lg sm:p-10">
+          <div className="flex items-center justify-between gap-3">
+            <a href="/" className="inline-flex items-center gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600" aria-label="Back to home">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white"><HeartPulse className="h-5 w-5" /></div>
+              <div>
+                <div className="text-lg font-bold text-slate-900 dark:text-[var(--text-main)]">Prana AI</div>
+                <div className="text-xs text-[var(--text-muted)]">Mountain Health Grid</div>
+              </div>
+            </a>
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-white p-2 text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-100 dark:bg-slate-800"
+                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-label="Toggle light/dark theme"
+              >
+                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            )}
           </div>
 
-          {/* Patient option */}
-          <button
-            onClick={() => onChooseRole('patient')}
-            className="flex items-center gap-3 w-full py-4 px-5 rounded-2xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800 hover:border-emerald-500/50 transition-all text-left group"
-          >
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <Mail className="w-5 h-5" />
-            </div>
-            <div className="flex-1">
-              <div className="font-bold text-slate-100">Patient Portal</div>
-              <div className="text-xs text-slate-400 mt-0.5">
-                Triage, bed lock, OPD booking, health records
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
-          </button>
+          <h1 className="mt-6 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-[var(--text-main)]">Choose how to sign in</h1>
+          <p className="mt-2 max-w-2xl text-sm text-[var(--text-muted)]">Select the workspace you need. Patient and staff tools, data, and existing workflows remain unchanged.</p>
 
-          {/* Staff option */}
-          <button
-            onClick={() => onChooseRole('hospital')}
-            className="flex items-center gap-3 w-full py-4 px-5 rounded-2xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800 hover:border-rose-500/50 transition-all text-left group"
-          >
-            <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div className="flex-1">
-              <div className="font-bold text-slate-100">ER / Clinic Staff</div>
-              <div className="text-xs text-slate-400 mt-0.5">
-                Bed grid, ambulance tracking, clinic desk
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <button onClick={() => onChooseRole('patient')} className="group rounded-2xl border border-[var(--border)] bg-slate-50 p-5 text-left transition hover:border-teal-300 hover:bg-teal-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:bg-slate-900/40 dark:hover:bg-teal-950/20">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-teal-700 ring-1 ring-slate-200 dark:bg-slate-100 dark:bg-slate-800 dark:text-teal-300 dark:ring-slate-700"><UserRound className="h-5 w-5" /></div>
+              <div className="mt-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-[var(--text-main)]">Patient portal</h2>
+                  <p className="mt-1 text-sm text-[var(--text-muted)]">Triage, bed coordination, OPD booking, records, and family tools.</p>
+                </div>
+                <ArrowRight className="mt-1 h-5 w-5 text-[var(--text-muted)] group-hover:text-teal-700" />
               </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-rose-400 group-hover:text-rose-300 transition-colors" />
-          </button>
+            </button>
 
-          <div className="pt-4 border-t border-slate-800">
-            <p className="text-[10px] text-slate-500 text-center">
-              Prana AI — decision-support demo only, not a medical device. Synthetic data.
-            </p>
+            <button onClick={() => onChooseRole('hospital')} className="group rounded-2xl border border-[var(--border)] bg-slate-50 p-5 text-left transition hover:border-teal-300 hover:bg-teal-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:bg-slate-900/40 dark:hover:bg-teal-950/20">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-700 ring-1 ring-slate-200 dark:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"><Building2 className="h-5 w-5" /></div>
+              <div className="mt-4 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-[var(--text-main)]">ER / clinic staff</h2>
+                  <p className="mt-1 text-sm text-[var(--text-muted)]">Bed grid, clinic reception, patient registry, and ambulance tracking.</p>
+                </div>
+                <ArrowRight className="mt-1 h-5 w-5 text-[var(--text-muted)] group-hover:text-teal-700" />
+              </div>
+            </button>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-[var(--text-faint)]">
+            <span className="inline-flex items-center gap-1"><Shield className="h-3.5 w-3.5" /> Existing sign-in and permissions preserved</span>
+            <a href="/" className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800 dark:text-teal-300">Back to landing page</a>
           </div>
         </div>
       </div>

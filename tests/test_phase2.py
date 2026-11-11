@@ -209,15 +209,18 @@ def test_existing_triage_and_route_unaffected(client):
 def test_patient_signup_and_login(client):
     r = client.post("/api/patient/signup", json={
         "email": "ravi@prana.ai", "password": "Password123", "name": "Ravi Sharma",
+        "phone": "9810000001", "age": 30, "gender": "male",
     })
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["patient_id"].startswith("PAT-")
     assert body["email"] == "ravi@prana.ai"
+    assert body["phone"] == "+919810000001"
 
     # duplicate email -> 400
     r = client.post("/api/patient/signup", json={
         "email": "ravi@prana.ai", "password": "Password123", "name": "Ravi Sharma",
+        "phone": "9810000001", "age": 30, "gender": "male",
     })
     assert r.status_code == 400
 
@@ -237,16 +240,19 @@ def test_patient_signup_and_login(client):
     assert r.json()["email"] == "ravi@prana.ai"
 
 
-def _patient_token(client, email, password, name):
-    client.post("/api/patient/signup", json={"email": email, "password": password, "name": name})
+def _patient_token(client, email, password, name, phone="9876543210"):
+    client.post("/api/patient/signup", json={
+        "email": email, "password": password, "name": name,
+        "phone": phone, "age": 30, "gender": "male",
+    })
     r = client.post("/api/patient/login", json={"email": email, "password": password})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
 
 def test_patient_lock_scoping_and_release(client):
-    alice_tok = _patient_token(client, "alice@prana.ai", "Password123", "Alice")
-    bob_tok = _patient_token(client, "bob@prana.ai", "Password123", "Bob")
+    alice_tok = _patient_token(client, "alice@prana.ai", "Password123", "Alice", phone="9876543210")
+    bob_tok = _patient_token(client, "bob@prana.ai", "Password123", "Bob", phone="9876543211")
 
     # Alice locks a bed at H-KATRA-NSH (scope to her email)
     r = client.post("/api/sos/dispatch", json={

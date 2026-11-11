@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { Send, MessageSquare, Bot, User, X, RefreshCw, AlertCircle, CheckCircle } from 'lucide-react';
 import { API, fetchJSON } from '../api';
 
@@ -85,7 +85,7 @@ export default function TriageChat({ onTriageComplete, onToast }) {
     setCompleted(true);
     setTriageResult(res.triage_result);
     if (res.triage_result) {
-      addMessage('assistant', `✅ Triage Complete: ESI ${res.triage_result.esi_level} (${res.triage_result.mode}) — ${res.triage_result.advice}`);
+      addMessage('assistant', `âœ… Triage Complete: ESI ${res.triage_result.esi_level} (${res.triage_result.mode}) â€” ${res.triage_result.advice}`);
       onTriageComplete?.(res.triage_result);
     }
   };
@@ -99,7 +99,7 @@ export default function TriageChat({ onTriageComplete, onToast }) {
       });
       setCompleted(true);
       setTriageResult(res);
-      addMessage('assistant', `📋 Fallback triage: ESI ${res.esi_level} (${res.mode}) — ${res.advice}`);
+      addMessage('assistant', `ðŸ“‹ Fallback triage: ESI ${res.esi_level} (${res.mode}) â€” ${res.advice}`);
       onTriageComplete?.(res);
     } catch (err) {
       addMessage('assistant', 'Unable to complete triage. Please try the standard form.');
@@ -128,22 +128,22 @@ export default function TriageChat({ onTriageComplete, onToast }) {
             <CheckCircle className="w-5 h-5 text-emerald-400" />
             <h3 className="font-bold text-emerald-400">Triage Complete</h3>
             <span className={`px-2 py-0.5 rounded text-xs font-bold ${triageResult.mode === 'RED' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}`}>
-              ESI {triageResult.esi_level} • {triageResult.mode}
+              ESI {triageResult.esi_level} â€¢ {triageResult.mode}
             </span>
           </div>
-          <p className="text-sm text-slate-300">{triageResult.advice}</p>
+          <p className="text-sm text-[var(--text-muted)]">{triageResult.advice}</p>
           {triageResult.required_infrastructure?.length && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="text-xs text-slate-400">Required:</span>
+              <span className="text-xs text-[var(--text-muted)]">Required:</span>
               {triageResult.required_infrastructure.map((inf, i) => (
-                <span key={i} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] font-mono border border-slate-700">
+                <span key={i} className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[var(--text-muted)] text-[11px] font-mono border border-[var(--border)]">
                   {inf}
                 </span>
               ))}
             </div>
           )}
         </div>
-        <button onClick={restart} className="w-full py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700 transition-colors flex items-center justify-center gap-2">
+        <button onClick={restart} className="w-full py-2 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-main)] font-semibold border border-[var(--border)] transition-colors flex items-center justify-center gap-2">
           <RefreshCw className="w-4 h-4" />
           Start New Assessment
         </button>
@@ -152,16 +152,16 @@ export default function TriageChat({ onTriageComplete, onToast }) {
   }
 
   return (
-    <div className="flex flex-col h-[500px] bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden">
+    <div className="flex flex-col h-[500px] bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl overflow-hidden">
       {/* Header */}
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="p-4 border-b border-[var(--border)] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
             <Bot className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-100">AI Conversational Triage</h3>
-            <p className="text-xs text-slate-400">Guided multi-turn assessment — more accurate than single-form entry</p>
+            <h3 className="font-bold text-[var(--text-main)]">AI Conversational Triage</h3>
+            <p className="text-xs text-[var(--text-muted)]">Guided multi-turn assessment â€” more accurate than single-form entry</p>
           </div>
         </div>
         {completed && (
@@ -177,7 +177,7 @@ export default function TriageChat({ onTriageComplete, onToast }) {
           <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[80%] p-3 rounded-2xl ${msg.role === 'user' 
               ? 'bg-emerald-500 text-slate-950 rounded-br-md' 
-              : 'bg-slate-800 text-slate-100 rounded-bl-md'
+              : 'bg-slate-100 dark:bg-slate-800 text-[var(--text-main)] rounded-bl-md'
             }`}>
               <p className="text-sm leading-relaxed">{msg.content}</p>
             </div>
@@ -185,7 +185,7 @@ export default function TriageChat({ onTriageComplete, onToast }) {
         ))}
         {loading && (
           <div className="flex justify-start">
-            <div className="bg-slate-800 p-3 rounded-2xl rounded-bl-md animate-pulse">
+            <div className="bg-slate-100 dark:bg-slate-800 p-3 rounded-2xl rounded-bl-md animate-pulse">
               <div className="flex gap-1">
                 <div className="w-2 h-2 rounded-full bg-emerald-400" style={{animationDelay: '0ms'}} />
                 <div className="w-2 h-2 rounded-full bg-emerald-400" style={{animationDelay: '150ms'}} />
@@ -198,22 +198,22 @@ export default function TriageChat({ onTriageComplete, onToast }) {
       </div>
 
       {error && (
-        <div className="px-4 py-2 border-b border-slate-800 bg-rose-500/10 text-rose-300 text-xs flex items-center gap-2">
+        <div className="px-4 py-2 border-b border-[var(--border)] bg-rose-500/10 text-rose-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4" />
-          <span>{error} — using fallback triage</span>
+          <span>{error} â€” using fallback triage</span>
         </div>
       )}
 
       {/* Input */}
       {!completed && (
-        <form onSubmit={sendMessage} className="p-4 border-t border-slate-800 flex items-center gap-2">
+        <form onSubmit={sendMessage} className="p-4 border-t border-[var(--border)] flex items-center gap-2">
           <input
             ref={inputRef}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Describe symptoms, answer questions, or add details..."
-            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="flex-1 bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-4 py-2.5 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
             disabled={loading}
             autoFocus
           />
@@ -230,3 +230,4 @@ export default function TriageChat({ onTriageComplete, onToast }) {
     </div>
   );
 }
+

@@ -772,22 +772,27 @@ async def auth_me(creds: dict = Depends(require_staff)):
             "expires_at": creds["exp"]}
 
 
-# ------------------------------------------------- patient auth (email + password)
+# ------------------------------------------------- patient auth (email/phone + password)
+# ponytail: no OTP/SMS yet; phone stored+validated (+91). Add OTP when SMS creds exist.
 class PatientSignup(BaseModel):
     email: str
     password: str
     name: str
+    phone: str
+    age: int
+    gender: str
 
 
 class PatientLogin(BaseModel):
-    email: str
+    identifier: Optional[str] = None
+    email: Optional[str] = None  # compat
     password: str
 
 
 @app.post("/api/patient/signup")
 async def patient_signup(req: PatientSignup):
     try:
-        return pat.signup(req.email, req.password, req.name)
+        return pat.signup(req.email, req.password, req.name, req.phone, req.age, req.gender)
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
 
@@ -795,15 +800,18 @@ async def patient_signup(req: PatientSignup):
 @app.post("/api/patient/login")
 async def patient_login(req: PatientLogin):
     try:
-        return pat.login(req.email, req.password)
+        ident = req.identifier or req.email or ""
+        return pat.login(ident, req.password)
     except ValueError as exc:
         raise ApiError(401, "UNAUTHORIZED", str(exc))
 
 
 @app.get("/api/patient/me")
-async def patient_me(creds: dict = Depends(require_patient)):
-    return {"patient_id": creds["patient_id"], "email": creds["sub"],
-            "name": creds.get("name"), "expires_at": creds.get("exp")}
+async def patient_me(token_data: dict = Depends(require_patient)):
+    rec = pat.patient_from_token_from_data(token_data) if hasattr(pat, 'patient_from_token_from_data') else pat.get_patient_by_email(token_data.get("sub", ""))
+    if rec is None:
+        raise ApiError(401, "UNAUTHORIZED", "Patient session invalid")
+    return {**pat._public(rec), "expires_at": token_data.get("exp")}
 
 
 @app.post("/api/locks/release-mine")

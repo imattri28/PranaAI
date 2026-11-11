@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import {
   Ambulance, MapPin, Clock, Activity, RefreshCw, Wifi, WifiOff,
   Navigation, AlertTriangle, CheckCircle2, Phone, User
@@ -143,22 +143,22 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
       case 'DISPATCHED': return 'text-amber-400 bg-amber-500/10 border-amber-500/30';
       case 'TRANSPORTING': return 'text-rose-400 bg-rose-500/10 border-rose-500/30';
       case 'AT_HOSPITAL': return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
-      default: return 'text-slate-400 bg-slate-800 border-slate-700';
+      default: return 'text-[var(--text-muted)] bg-slate-100 dark:bg-slate-800 border-[var(--border)]';
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
             <Ambulance className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-slate-100">Live Ambulance Tracking</h2>
-              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border text-slate-300">
+              <h2 className="text-xl font-bold text-[var(--text-main)]">Live Ambulance Tracking</h2>
+              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border text-[var(--text-muted)]">
                 {wsConnected ? (
                   <><span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" /><Wifi className="w-3.5 h-3.5 text-emerald-400" /><span className="text-emerald-400">Live GPS</span></>
                 ) : (
@@ -166,12 +166,12 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
                 )}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">Real-time 108 fleet positions, mission ETAs and geofence alerts.</p>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">Real-time 108 fleet positions, mission ETAs and geofence alerts.</p>
           </div>
         </div>
         <button
           onClick={loadData}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700 transition-colors"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-main)] text-sm font-medium border border-[var(--border)] transition-colors"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh Fleet
@@ -179,11 +179,11 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
       </div>
 
       {/* Map */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl overflow-hidden shadow-xl">
+        <div className="p-4 border-b border-[var(--border)] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-emerald-400" />
-            <h4 className="font-bold text-sm text-slate-100">Ambulance Fleet Live Map</h4>
+            <h4 className="font-bold text-sm text-[var(--text-main)]">Ambulance Fleet Live Map</h4>
           </div>
           <div className="flex items-center gap-3 text-xs">
             <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2.5 h-2.5 rounded-full bg-rose-500" />En route</span>
@@ -198,33 +198,33 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Navigation className="w-5 h-5 text-rose-400" />
-            <h3 className="font-semibold text-slate-200">Active Missions</h3>
+            <h3 className="font-semibold text-[var(--text-main)]">Active Missions</h3>
             <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold">{missions.length}</span>
           </div>
           {missions.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center">
+            <div className="p-8 rounded-2xl bg-slate-900/40 border border-dashed border-[var(--border)] text-center">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-70 mb-2" />
-              <div className="text-sm font-medium text-slate-300">No Active Missions</div>
-              <p className="text-xs text-slate-400 mt-1">Dispatch an ambulance from a triage dispatch to track it here.</p>
+              <div className="text-sm font-medium text-[var(--text-muted)]">No Active Missions</div>
+              <p className="text-xs text-[var(--text-muted)] mt-1">Dispatch an ambulance from a triage dispatch to track it here.</p>
             </div>
           ) : (
             missions.map((m) => (
-              <div key={m.mission_id} className="p-4 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+              <div key={m.mission_id} className="p-4 rounded-xl bg-slate-900/90 border border-[var(--border)]/80 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-bold text-slate-100">{m.mission_id}</span>
+                  <span className="font-mono text-sm font-bold text-[var(--text-main)]">{m.mission_id}</span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${statusColor(m.status)}`}>{m.status}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-xs text-slate-300">
-                  <div><span className="text-slate-400">Unit: </span>{m.unit_id}</div>
-                  <div className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-amber-400" />ETA: {m.eta_min ? Math.round(m.eta_min) : '—'} min</div>
-                  <div><span className="text-slate-400">Patient: </span>{m.patient_info?.name || 'Emergency'}</div>
-                  <div><span className="text-slate-400">Dest: </span>{m.hospital_id}</div>
+                <div className="grid grid-cols-2 gap-2 text-xs text-[var(--text-muted)]">
+                  <div><span className="text-[var(--text-muted)]">Unit: </span>{m.unit_id}</div>
+                  <div className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-amber-400" />ETA: {m.eta_min ? Math.round(m.eta_min) : 'â€”'} min</div>
+                  <div><span className="text-[var(--text-muted)]">Patient: </span>{m.patient_info?.name || 'Emergency'}</div>
+                  <div><span className="text-[var(--text-muted)]">Dest: </span>{m.hospital_id}</div>
                 </div>
                 {m.geofence_triggered?.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {m.geofence_triggered.map((z, i) => (
                       <span key={i} className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-                        ✓ {z} zone
+                        âœ“ {z} zone
                       </span>
                     ))}
                   </div>
@@ -238,11 +238,11 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Ambulance className="w-5 h-5 text-emerald-400" />
-            <h3 className="font-semibold text-slate-200">Fleet Units</h3>
-            <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xs font-bold">{units.length}</span>
+            <h3 className="font-semibold text-[var(--text-main)]">Fleet Units</h3>
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[var(--text-muted)] text-xs font-bold">{units.length}</span>
           </div>
           {units.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center text-slate-400 text-xs">
+            <div className="p-8 rounded-2xl bg-slate-900/40 border border-dashed border-[var(--border)] text-center text-[var(--text-muted)] text-xs">
               No ambulance units registered.
             </div>
           ) : (
@@ -253,18 +253,18 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
                 className={`w-full p-3 rounded-xl border text-left transition-colors ${
                   selectedUnit?.unit_id === u.unit_id
                     ? 'bg-emerald-500/10 border-emerald-500/40'
-                    : 'bg-slate-900/90 border-slate-700/80 hover:border-slate-600'
+                    : 'bg-slate-900/90 border-[var(--border)]/80 hover:border-slate-600'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className={`w-2.5 h-2.5 rounded-full ${['DISPATCHED', 'EN_ROUTE', 'TRANSPORTING'].includes(u.status) ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`} />
-                    <span className="font-mono text-sm font-bold text-slate-100">{u.call_sign}</span>
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">{u.type}</span>
+                    <span className="font-mono text-sm font-bold text-[var(--text-main)]">{u.call_sign}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-[var(--text-muted)] border border-[var(--border)]">{u.type}</span>
                   </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${statusColor(u.status)}`}>{u.status}</span>
                 </div>
-                <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-400">
+                <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[var(--text-muted)]">
                   <span className="flex items-center gap-1"><Activity className="w-3 h-3" />{Math.round(u.speed_kmh)} km/h</span>
                   <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{u.lat?.toFixed(3)}, {u.lon?.toFixed(3)}</span>
                   {u.hospital_id && <span className="text-slate-500">Base: {u.hospital_id}</span>}
@@ -276,13 +276,14 @@ export default function AmbulanceTracker({ hospitalId = 'ALL', staffToken, onToa
       </div>
 
       {/* Simulator helper - allows demo of live tracking */}
-      <div className="p-4 rounded-xl bg-slate-900/40 border border-slate-800 text-xs text-slate-400 flex items-start gap-2">
+      <div className="p-4 rounded-xl bg-slate-900/40 border border-[var(--border)] text-xs text-[var(--text-muted)] flex items-start gap-2">
         <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
         <span>
           Ambulance positions update live via WebSocket. In production, 108 fleet MDTs push GPS pings to
-          <span className="font-mono text-slate-300"> POST /api/ambulance/&#123;unit_id&#125;/location</span>. Geofence alerts fire at 5km, 2km and arrival.
+          <span className="font-mono text-[var(--text-muted)]"> POST /api/ambulance/&#123;unit_id&#125;/location</span>. Geofence alerts fire at 5km, 2km and arrival.
         </span>
       </div>
     </div>
   );
 }
+

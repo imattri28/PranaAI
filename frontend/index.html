@@ -1,42 +1,41 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
-  <title>Prana AI — Mountain Emergency Grid & Clinical Care</title>
-  <meta name="theme-color" content="#022c22">
-  <meta name="description" content="AI Emergency Triage, 60-min ICU Bed Forecast, Mountain-Aware Routing, and Routine Care Clinic Grid across Jammu & Kashmir.">
+  <title>Prana AI — Connected care for every moment that matters</title>
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Prana AI coordinates triage, bed availability, clinic workflows, patient records, and ambulance tracking for patients and care teams across the Mountain Health Grid.">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="window.__noLeaflet=true">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    /* R-10 baseline styling & R-09 safety banner fallback */
     :root {
-      --bg-dark: #020617;
-      --txt-light: #f8fafc;
+      --bg-page: #f6f4ef;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
     }
     body {
       margin: 0;
-      background: var(--bg-dark);
-      color: var(--txt-light);
-      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
-    }
-    #safety-fallback {
-      display: none;
     }
   </style>
 </head>
 <body>
   <!-- R-09 Prototype Emergency Banner & Safety Advisory -->
-  <div id="safety-fallback" aria-hidden="true">
+  <!-- <div id="safety-fallback" aria-hidden="true">
     EMERGENCY: Call 112 / 108 immediately for life-threatening conditions.
-  </div>
+  </div> -->
 
   <!-- React 19 Application Root -->
   <div id="root"></div>

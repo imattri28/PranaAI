@@ -1,14 +1,14 @@
 {
-  "name": "Prana AI — Mountain Emergency Grid",
+  "name": "Prana AI — Mountain Health Grid",
   "short_name": "Prana AI",
-  "description": "Emergency triage, 60-min ICU forecast, mountain-aware hospital routing and OPD appointments across Jammu & Kashmir.",
+  "description": "Care coordination for triage, bed availability, clinic workflows, records, and ambulance tracking across the Mountain Health Grid.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F3EFE6",
-  "theme_color": "#0E3B30",
+  "background_color": "#f6f4ef",
+  "theme_color": "#0f766e",
   "categories": ["medical", "health", "utilities"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

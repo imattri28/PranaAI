@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, User, Phone, CheckCircle, Ticket, Sparkles } from 'lucide-react';
 import { fetchJSON, API } from '../api';
 
@@ -90,7 +90,7 @@ export default function OpdBooking({ onToast }) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-[#131D31] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+      <div className="bg-white dark:bg-[#131D31] border border-slate-200 dark:border-[var(--border)] rounded-2xl p-6 shadow-sm">
         <div className="flex items-center gap-3 mb-6">
           <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 rounded-xl">
             <Calendar className="w-5 h-5" />
@@ -99,7 +99,7 @@ export default function OpdBooking({ onToast }) {
             <h3 className="font-extrabold text-lg text-slate-900 dark:text-white font-['Plus_Jakarta_Sans']">
               Schedule Outpatient Consultation (OPD)
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-[var(--text-muted)]">
               Guaranteed token, transparent consultation fee, zero physical queue standing.
             </p>
           </div>
@@ -107,13 +107,13 @@ export default function OpdBooking({ onToast }) {
 
         <form onSubmit={handleBooking} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1.5">
               Select Medical Facility
             </label>
             <select
               value={selectedHosp}
               onChange={(e) => setSelectedHosp(e.target.value)}
-              className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               {hospitals.map((h) => (
                 <option key={h.hospital_id} value={h.hospital_id}>
@@ -124,7 +124,7 @@ export default function OpdBooking({ onToast }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-2">
               Select Specialty &amp; Consulting Doctor
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -141,12 +141,12 @@ export default function OpdBooking({ onToast }) {
                     className={`p-3 rounded-xl border text-left transition-all ${
                       isSelected
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/30'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                        : 'bg-slate-50 dark:bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-[var(--text-main)] border-slate-200 dark:border-[var(--border)] hover:border-slate-300'
                     }`}
                   >
                     <div className="font-bold text-xs">{dept.name}</div>
                     <div className="text-[11px] opacity-80 mt-0.5">{dept.doctor}</div>
-                    <div className="text-[11px] font-extrabold mt-1">₹{dept.consult_fee_inr}</div>
+                    <div className="text-[11px] font-extrabold mt-1">â‚¹{dept.consult_fee_inr}</div>
                   </button>
                 );
               })}
@@ -155,24 +155,24 @@ export default function OpdBooking({ onToast }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1.5">
                 Appointment Date
               </label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1.5">
                 Available Time Slots
               </label>
               <div className="flex flex-wrap gap-2">
                 {!selectedDept ? (
-                  <span className="text-xs text-slate-400">Select department first</span>
+                  <span className="text-xs text-[var(--text-muted)]">Select department first</span>
                 ) : (
                   Object.entries(slots).map(([slot, count]) => {
                     const isFull = count === 0;
@@ -185,10 +185,10 @@ export default function OpdBooking({ onToast }) {
                         onClick={() => setSelectedSlot(slot)}
                         className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition-all ${
                           isFull
-                            ? 'opacity-40 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                            ? 'opacity-40 bg-slate-100 dark:bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-[var(--border)] cursor-not-allowed'
                             : isSelected
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-300'
+                            : 'bg-slate-50 dark:bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-[var(--text-muted)] border-slate-200 dark:border-[var(--border)] hover:border-emerald-300'
                         }`}
                       >
                         {slot} {isFull ? '(Full)' : `(${count} left)`}
@@ -202,7 +202,7 @@ export default function OpdBooking({ onToast }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
                 Patient Full Name
               </label>
               <input
@@ -210,12 +210,12 @@ export default function OpdBooking({ onToast }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Full legal name"
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
                 Mobile Number (10 Digits)
               </label>
               <input
@@ -224,14 +224,14 @@ export default function OpdBooking({ onToast }) {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="9876543210"
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
                 Age
               </label>
               <input
@@ -241,18 +241,18 @@ export default function OpdBooking({ onToast }) {
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 placeholder="35"
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
                 Gender
               </label>
               <select
                 value={sex}
                 onChange={(e) => setSex(e.target.value)}
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="">Select</option>
                 <option value="M">Male</option>
@@ -262,7 +262,7 @@ export default function OpdBooking({ onToast }) {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
                 ABHA ID (Optional)
               </label>
               <input
@@ -270,13 +270,13 @@ export default function OpdBooking({ onToast }) {
                 value={abha}
                 onChange={(e) => setAbha(e.target.value)}
                 placeholder="91-1234-5678-9012"
-                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[var(--text-muted)] mb-1">
               Reason for Consultation
             </label>
             <input
@@ -284,7 +284,7 @@ export default function OpdBooking({ onToast }) {
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Hypertension review, knee pain, routine checkup"
-              className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-[var(--border)] rounded-xl p-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
@@ -314,11 +314,11 @@ export default function OpdBooking({ onToast }) {
             {confirmedAppt.doctor} &bull; {confirmedAppt.department}
           </h4>
 
-          <p className="text-sm text-slate-600 dark:text-slate-300">
+          <p className="text-sm text-slate-600 dark:text-[var(--text-muted)]">
             Scheduled for <strong>{confirmedAppt.date} at {confirmedAppt.slot}</strong>
           </p>
 
-          <p className="text-xs text-slate-400 max-w-md mx-auto pt-2">
+          <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto pt-2">
             Please show this digital token at the reception desk for fast-track check-in.
           </p>
         </div>
@@ -326,3 +326,5 @@ export default function OpdBooking({ onToast }) {
     </div>
   );
 }
+
+

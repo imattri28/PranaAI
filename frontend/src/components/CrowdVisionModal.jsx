@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+﻿import React, { useState, useRef, useEffect } from 'react';
 import { X, Camera, Upload, AlertCircle, Users, CheckCircle2, RefreshCw } from 'lucide-react';
 import { API, fetchJSON, authHeaders } from '../api';
 
@@ -97,11 +97,11 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in">
+      <div className="relative w-full max-w-lg bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl shadow-2xl p-6 text-[var(--text-main)]">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          className="absolute top-4 right-4 p-1 rounded-lg text-[var(--text-muted)] hover:text-white hover:bg-slate-100 dark:bg-slate-800 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
@@ -112,19 +112,19 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
           </div>
           <div>
             <h3 className="text-lg font-bold">ER Crowd & Queue Vision</h3>
-            <p className="text-xs text-slate-400">YOLOv8 & Fail-safe Edge OpenCV person counter</p>
+            <p className="text-xs text-[var(--text-muted)]">YOLOv8 & Fail-safe Edge OpenCV person counter</p>
           </div>
         </div>
 
         {/* Video / Camera Capture View */}
         <div className="space-y-4">
-          <div className="relative bg-slate-950 rounded-xl overflow-hidden aspect-video border border-slate-800 flex items-center justify-center">
+          <div className="relative bg-slate-950 rounded-xl overflow-hidden aspect-video border border-[var(--border)] flex items-center justify-center">
             {streamActive ? (
               <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
             ) : (
               <div className="text-center p-6 space-y-2">
                 <Camera className="w-10 h-10 text-slate-600 mx-auto" />
-                <p className="text-xs text-slate-400">Camera preview inactive. Start feed or upload a photo.</p>
+                <p className="text-xs text-[var(--text-muted)]">Camera preview inactive. Start feed or upload a photo.</p>
               </div>
             )}
             <canvas ref={canvasRef} className="hidden" />
@@ -132,7 +132,7 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
             {loading && (
               <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                 <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
-                <span className="text-xs text-slate-200 font-medium">Running Neural Inference...</span>
+                <span className="text-xs text-[var(--text-main)] font-medium">Running Neural Inference...</span>
               </div>
             )}
           </div>
@@ -143,7 +143,7 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
               <button
                 type="button"
                 onClick={startCamera}
-                className="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center justify-center gap-2"
+                className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-main)] text-xs font-semibold border border-[var(--border)] transition-colors flex items-center justify-center gap-2"
               >
                 <Camera className="w-4 h-4 text-emerald-400" />
                 Enable Webcam
@@ -162,14 +162,14 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors"
+                  className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-muted)] text-xs font-medium border border-[var(--border)] transition-colors"
                 >
                   Stop
                 </button>
               </>
             )}
 
-            <label className="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center justify-center gap-2 cursor-pointer">
+            <label className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-main)] text-xs font-semibold border border-[var(--border)] transition-colors flex items-center justify-center gap-2 cursor-pointer">
               <Upload className="w-4 h-4 text-emerald-400" />
               <span>Upload Photo</span>
               <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
@@ -178,9 +178,9 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
 
           {/* Vision Inference Result Card */}
           {result && (
-            <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/80 space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-700">
-                <span className="text-xs font-semibold text-slate-300">Vision Analysis Output</span>
+            <div className="p-4 rounded-xl bg-slate-800/60 border border-[var(--border)]/80 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+                <span className="text-xs font-semibold text-[var(--text-muted)]">Vision Analysis Output</span>
                 <span className="text-[11px] font-mono text-emerald-400">
                   {result.engine || result.method || 'YOLOv8n-medical'}
                 </span>
@@ -188,20 +188,20 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
 
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2 rounded-lg bg-slate-900/60">
-                  <div className="text-[11px] text-slate-400">Crowd Count</div>
-                  <div className="text-lg font-bold text-slate-100 font-mono mt-0.5">
+                  <div className="text-[11px] text-[var(--text-muted)]">Crowd Count</div>
+                  <div className="text-lg font-bold text-[var(--text-main)] font-mono mt-0.5">
                     {result.person_count ?? result.count ?? 0}
                   </div>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-900/60">
-                  <div className="text-[11px] text-slate-400">Est. Wait Time</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Est. Wait Time</div>
                   <div className="text-lg font-bold text-amber-400 font-mono mt-0.5">
                     {result.wait_estimate_minutes ?? result.estimated_er_wait_min ?? ((result.person_count || 0) * 4)}m
                   </div>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-900/60">
-                  <div className="text-[11px] text-slate-400">Inference Latency</div>
-                  <div className="text-lg font-bold text-slate-200 font-mono mt-0.5">
+                  <div className="text-[11px] text-[var(--text-muted)]">Inference Latency</div>
+                  <div className="text-lg font-bold text-[var(--text-main)] font-mono mt-0.5">
                     {result.latency_ms ?? 42}ms
                   </div>
                 </div>
@@ -213,3 +213,4 @@ export default function CrowdVisionModal({ isOpen, onClose, hospitalId, onToast 
     </div>
   );
 }
+

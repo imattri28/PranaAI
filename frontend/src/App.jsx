@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
+import LandingPage from './components/LandingPage';
+import RoleSelection from './components/RoleSelection';
 import TriageWizard from './components/TriageWizard';
 import HospitalResults from './components/HospitalResults';
 import ActiveBedLock from './components/ActiveBedLock';
@@ -18,7 +20,6 @@ import MenuDrawer from './components/MenuDrawer';
 import TriageChat from './components/TriageChat';
 import FamilyCircle from './components/FamilyCircle';
 import AmbulanceTracker from './components/AmbulanceTracker';
-import RoleSelection from './components/RoleSelection';
 import PatientAuthModal from './components/PatientAuthModal';
 import LoginRequired from './components/LoginRequired';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
@@ -40,9 +41,15 @@ export default function App() {
     }
   })();
 
-  const [role, setRole] = useState(() => localStorage.getItem('prana_role') || 'patient');
-  const [theme, setTheme] = useState(() => localStorage.getItem('prana_theme') || 'dark');
-  const [activeTab, setActiveTab] = useState('triage');
+  const params = new URLSearchParams(window.location.search);
+  const requestedView = params.get('view');
+  const requestedRole = params.get('role');
+  const initialRole = requestedRole === 'hospital' ? 'hospital' : (localStorage.getItem('prana_role') || 'patient');
+
+  const [view, setView] = useState(requestedView === 'app' ? 'app' : requestedView === 'signin' ? 'signin' : 'landing');
+  const [role, setRole] = useState(initialRole);
+  const [theme, setTheme] = useState(() => localStorage.getItem('prana_theme') || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const [activeTab, setActiveTab] = useState(initialRole === 'hospital' ? 'er' : 'triage');
 
   // Emergency Triage & Route Data
   const [triageData, setTriageData] = useState(null);
@@ -52,7 +59,6 @@ export default function App() {
       const stored = localStorage.getItem('prana_active_lock');
       if (stored) {
         const parsed = JSON.parse(stored);
-        // Validate it's a proper lock object, not a corrupted number/string
         if (parsed && typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) && typeof parsed !== 'number' && parsed.expires_at) {
           if (new Date(parsed.expires_at).getTime() > Date.now()) {
             return parsed;
@@ -84,9 +90,8 @@ export default function App() {
     }
   });
 
-  // Role-selection / login UI state (shown when nobody is authenticated)
-  const [isRoleSelectOpen, setIsRoleSelectOpen] = useState(!patientToken && !staffToken);
-  const [loginRole, setLoginRole] = useState('patient');
+  const [isPatientAuthOpen, setIsPatientAuthOpen] = useState(false);
+  const [isStaffLoginOpen, setIsStaffLoginOpen] = useState(false);
 
   // Sync activeLock with localStorage
   useEffect(() => {
@@ -96,33 +101,6 @@ export default function App() {
       localStorage.removeItem('prana_active_lock');
     }
   }, [activeLock]);
-
-  // Auto-login default staff when in hospital role to ensure real-time telemetry and lock sync
-  useEffect(() => {
-    if (role === 'hospital' && !staffToken) {
-      fetchJSON(`${API}/api/auth/login`, {
-        method: 'POST',
-        body: JSON.stringify({ username: 'staff', password: 'prana123' })
-      }).then(res => {
-        handleLoginSuccess(res.token, staffHid, { username: res.username, display_name: res.display_name });
-      }).catch(() => {});
-    }
-  }, [role, staffToken]);
-
-  // Modals & Drawers
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const [isVisionModalOpen, setIsVisionModalOpen] = useState(false);
-  const [visionHid, setVisionHid] = useState('H-KATRA-NSH');
-  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
-  const [payBillData, setPayBillData] = useState({ id: null, amount: 300 });
-  const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
-  const [completeData, setCompleteData] = useState({ apptId: null, patientName: '' });
-  const [isLowBwModalOpen, setIsLowBwModalOpen] = useState(false);
-  const [isRemindersModalOpen, setIsRemindersModalOpen] = useState(false);
-
-  // Toasts
-  const [toasts, setToasts] = useState([]);
 
   // Load initial mountain corridor route on mount so map & hospitals are immediately visible
   useEffect(() => {
@@ -140,7 +118,6 @@ export default function App() {
             max_results: 4
           })
         });
-        // Defensive: ensure response is a valid object
         if (res && typeof res === 'object' && !Array.isArray(res)) {
           setRouteData({ ...res, origin: [lat, lon] });
         }
@@ -151,20 +128,45 @@ export default function App() {
     loadInitialRoute();
   }, []);
 
-  // Apply dark mode class to html element
+  // Hydrate patient profile from session (ponytail: one fetch, keeps UI in sync with DB)
+  useEffect(() => {
+    if (!patientToken) return;
+    fetchJSON(`${API}/api/patient/me`, { headers: { Authorization: `Bearer ${patientToken}` } })
+      .then((me) => {
+        const profile = { patient_id: me.patient_id, email: me.email, name: me.name, phone: me.phone, age: me.age, gender: me.gender };
+        setPatientUser(profile);
+        localStorage.setItem('prana_patient', JSON.stringify(profile));
+      })
+      .catch(() => {});
+  }, [patientToken]);
+
+  // Apply theme
   useEffect(() => {
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
     }
     localStorage.setItem('prana_theme', theme);
   }, [theme]);
 
-  // Sync role to localStorage
   useEffect(() => {
     localStorage.setItem('prana_role', role);
   }, [role]);
+
+  // Modals & Drawers
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isVisionModalOpen, setIsVisionModalOpen] = useState(false);
+  const [visionHid, setVisionHid] = useState('H-KATRA-NSH');
+  const [isPayModalOpen, setIsPayModalOpen] = useState(false);
+  const [payBillData, setPayBillData] = useState({ id: null, amount: 300 });
+  const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
+  const [completeData, setCompleteData] = useState({ apptId: null, patientName: '' });
+  const [isLowBwModalOpen, setIsLowBwModalOpen] = useState(false);
+  const [isRemindersModalOpen, setIsRemindersModalOpen] = useState(false);
+  const [toasts, setToasts] = useState([]);
 
   const addToast = (message, type = 'info') => {
     if (!message) return;
@@ -179,20 +181,24 @@ export default function App() {
     setToasts(prev => prev.filter(t => t.id !== id));
   };
 
+  const navigateApp = (nextRole = role, nextTab = null) => {
+    setView('app');
+    setRole(nextRole);
+    const tab = nextTab || (nextRole === 'hospital' ? 'er' : 'triage');
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'app');
+    url.searchParams.set('role', nextRole);
+    window.history.replaceState({}, '', url);
+  };
+
   const handleRoleToggle = (newRole) => {
     const next = (typeof newRole === 'string' && (newRole === 'patient' || newRole === 'hospital'))
       ? newRole
       : (role === 'patient' ? 'hospital' : 'patient');
-    // Bed locks belong to a patient; switching roles releases the current hold
     setActiveLock(null);
-    setRole(next);
-    localStorage.setItem('prana_role', next);
-    if (next === 'hospital') {
-      setActiveTab('er');
-    } else {
-      setActiveTab('triage');
-    }
-    addToast(`Switched view to ${next === 'hospital' ? 'ER Staff Terminal' : 'Patient Portal'}`, 'info');
+    navigateApp(next);
+    addToast(`Switched view to ${next === 'hospital' ? 'ER Staff workspace' : 'Patient workspace'}`, 'info');
   };
 
   const handleThemeToggle = () => {
@@ -206,19 +212,24 @@ export default function App() {
     localStorage.setItem('prana_token', token);
     localStorage.setItem('prana_hid', hid);
     localStorage.setItem('prana_user', JSON.stringify(user));
-    setIsRoleSelectOpen(false);
+    setIsStaffLoginOpen(false);
+    navigateApp('hospital', 'er');
+    addToast(`Signed in as ${user?.display_name || user?.username || 'staff'}.`, 'ok');
   };
 
-  const handlePatientLoginSuccess = (role, token, user) => {
+  const handlePatientLoginSuccess = (nextRole, token, user) => {
     setPatientToken(token);
-    setPatientUser(user);
+    const profile = { patient_id: user?.patient_id, email: user?.email, name: user?.name, phone: user?.phone, age: user?.age, gender: user?.gender };
+    setPatientUser(profile);
     localStorage.setItem('prana_patient_token', token);
-    localStorage.setItem('prana_patient', JSON.stringify(user));
-    setRole(role);
-    setIsRoleSelectOpen(false);
+    localStorage.setItem('prana_patient', JSON.stringify(profile));
+    setIsPatientAuthOpen(false);
+    navigateApp('patient', 'triage');
+    addToast(`Signed in as ${profile.name || profile.email || 'patient'}.`, 'ok');
   };
 
   const handleSignOut = () => {
+    const patientTok = localStorage.getItem('prana_patient_token') || '';
     setStaffToken(null);
     setStaffUser(null);
     setPatientToken(null);
@@ -228,18 +239,19 @@ export default function App() {
     localStorage.removeItem('prana_hid');
     localStorage.removeItem('prana_patient_token');
     localStorage.removeItem('prana_patient');
-    // Release any bed locks held by the patient who is logging out
-    fetchJSON(`${API}/api/locks/release-mine`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('prana_patient_token') || ''}`,
-      },
-    }).catch(() => {});
+    if (patientTok) {
+      fetchJSON(`${API}/api/locks/release-mine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${patientTok}` },
+      }).catch(() => {});
+    }
     setActiveLock(null);
-    addToast('Signed out. Your bed locks were released.', 'info');
-    setIsRoleSelectOpen(true);
-    setRole('patient');
+    addToast('Signed out. Any active patient bed holds were released.', 'info');
+    setView('landing');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('view');
+    url.searchParams.delete('role');
+    window.history.replaceState({}, '', url);
   };
 
   const handleOpenPay = (billId, amountInr) => {
@@ -257,26 +269,21 @@ export default function App() {
     setIsVisionModalOpen(true);
   };
 
-  // Lock Emergency Bed
   const handleDispatchSos = async (hospital) => {
     if (!hospital) return;
     try {
       const originCoords = triageData?.coords || routeData?.origin || KATRA;
-      const patient = triageData?.patient || { name: 'Ravi Sharma', age: 45, sex: 'M', abha_id: null };
-
-      // Check if this specific patient already has an active hold
+      const patient = triageData?.patient || { name: 'Demo Patient', age: 45, sex: 'M', abha_id: null };
       if (activeLock && activeLock.patient_name === patient.name) {
         addToast(`Bed is already held at ${activeLock.hospital_name} for ${patient.name}. Release it first to change hospitals.`, 'err');
         return;
       }
-
       const triage = triageData?.triage || {
         esi_level: 2,
         category: 'CRITICAL_SURGE',
         matched_symptoms: ['Acute emergency distress'],
         required_infrastructure: ['ICU']
       };
-
       const payload = {
         hospital_id: hospital.hospital_id,
         patient: {
@@ -296,12 +303,10 @@ export default function App() {
         eta_min: Math.round(hospital.travel_time_min || 15),
         patient_email: patientUser?.email || undefined,
       };
-
       const res = await fetchJSON(`${API}/api/sos/dispatch`, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      // Defensive: ensure response is a valid object before spreading
       if (!res || typeof res !== 'object' || Array.isArray(res) || typeof res === 'number') {
         throw new Error('Invalid server response for bed lock');
       }
@@ -313,50 +318,68 @@ export default function App() {
         expires_at: res.expires_at || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
         travel_time_min: hospital.travel_time_min
       };
-
       setActiveLock(lockObj);
-      addToast(`Emergency bed #${res.lock_id} held at ${hospital.name} for ${patient.name}! 15-min countdown active.`, 'ok');
-
-      // Scroll smoothly to active bed lock banner
+      addToast(`Emergency bed #${res.lock_id} held at ${hospital.name} for ${patient.name}. 15-minute hold active.`, 'ok');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-
     } catch (err) {
       addToast(err.message || 'Could not lock bed. Facility may be at critical capacity.', 'err');
     }
   };
 
-  // Nobody authenticated -> show role-selection start screen (patient vs staff login)
-  if (!patientToken && !staffToken) {
+  if (view === 'signin') {
     return (
       <>
         <RoleSelection
           onChooseRole={(r) => {
-            setLoginRole(r);
-            setIsRoleSelectOpen(true);
+            setRole(r);
+            if (r === 'hospital') setIsStaffLoginOpen(true);
+            else setIsPatientAuthOpen(true);
           }}
+          theme={theme}
+          onToggleTheme={handleThemeToggle}
         />
-        {isRoleSelectOpen && loginRole === 'patient' && (
-          <PatientAuthModal
-            isOpen={isRoleSelectOpen}
-            onClose={() => setIsRoleSelectOpen(false)}
-            onLoginSuccess={handlePatientLoginSuccess}
-          />
-        )}
-        {isRoleSelectOpen && loginRole === 'hospital' && (
-          <StaffLoginModal
-            isOpen={isRoleSelectOpen}
-            onClose={() => setIsRoleSelectOpen(false)}
-            onLoginSuccess={handleLoginSuccess}
-            onToast={addToast}
-          />
-        )}
+        <PatientAuthModal
+          isOpen={isPatientAuthOpen}
+          onClose={() => setIsPatientAuthOpen(false)}
+          onLoginSuccess={handlePatientLoginSuccess}
+        />
+        <StaffLoginModal
+          isOpen={isStaffLoginOpen}
+          onClose={() => setIsStaffLoginOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+          onToast={addToast}
+        />
+      </>
+    );
+  }
+
+  if (view === 'landing') {
+    return (
+      <>
+        <LandingPage
+          onPatientSignIn={() => setIsPatientAuthOpen(true)}
+          onStaffSignIn={() => setIsStaffLoginOpen(true)}
+          onExplore={() => navigateApp('patient', 'triage')}
+          theme={theme}
+          onToggleTheme={handleThemeToggle}
+        />
+        <PatientAuthModal
+          isOpen={isPatientAuthOpen}
+          onClose={() => setIsPatientAuthOpen(false)}
+          onLoginSuccess={handlePatientLoginSuccess}
+        />
+        <StaffLoginModal
+          isOpen={isStaffLoginOpen}
+          onClose={() => setIsStaffLoginOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+          onToast={addToast}
+        />
       </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans transition-colors duration-200">
-      {/* Chrome Header with 112/108 Safety Banner */}
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-main)] flex flex-col font-sans transition-colors duration-200">
       <Header
         role={role}
         onToggleRole={handleRoleToggle}
@@ -368,13 +391,22 @@ export default function App() {
         onOpenLowBandwidth={() => setIsLowBwModalOpen(true)}
         onOpenMenu={() => setIsMenuOpen(true)}
         staffToken={staffToken}
-        onOpenLogin={() => setIsLoginModalOpen(true)}
+        patientToken={patientToken}
+        onOpenLogin={() => {
+          if (role === 'hospital') setIsStaffLoginOpen(true);
+          else setIsPatientAuthOpen(true);
+        }}
         onSignOut={handleSignOut}
+        onGoHome={() => {
+          setView('landing');
+          const url = new URL(window.location.href);
+          url.searchParams.delete('view');
+          url.searchParams.delete('role');
+          window.history.replaceState({}, '', url);
+        }}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-12">
-        {/* Active Bed Reservation Countdown (Persistent across views if active) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
         {activeLock && (
           <div className="mb-6">
             <ActiveBedLock
@@ -391,7 +423,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Tab 1: Emergency Triage / Patient Home (patient sign-in required) */}
         {activeTab === 'triage' && patientToken && (
           <div className="space-y-8">
             <TriageWizard
@@ -404,69 +435,61 @@ export default function App() {
               onOpenLowBandwidth={() => setIsLowBwModalOpen(true)}
               onToast={addToast}
             />
-
-            {/* Mountain Hospital Grid and Survival Score Results */}
             <HospitalResults
               routeData={routeData}
               activeLock={activeLock}
               hideMap={isMenuOpen}
               onDispatchSos={handleDispatchSos}
-              onBookOpd={(hosp) => {
-                setActiveTab('opd');
-              }}
+              onBookOpd={() => setActiveTab('opd')}
               onToast={addToast}
             />
           </div>
         )}
-        {activeTab === 'triage' && !patientToken && <LoginRequired role="patient" />}
-
-        {/* Tab 2: Routine OPD Appointment Booking (patient sign-in required) */}
-        {activeTab === 'opd' && patientToken && (
-          <OpdBooking
-            onBookingSuccess={(booking) => {
-              addToast(`Token #${booking.token_number} generated for ${booking.patient_name}!`, 'ok');
+        {activeTab === 'triage' && !patientToken && role === 'patient' && (
+          <LoginRequired role="patient" onSignIn={() => setIsPatientAuthOpen(true)} />
+        )}
+        {activeTab === 'triage' && role === 'hospital' && staffToken && (
+          <TriageWizard
+            onTriageComplete={(result) => {
+              setTriageData(result);
+              if (result.route) setRouteData({ ...result.route, origin: result.coords });
             }}
+            onOpenLowBandwidth={() => setIsLowBwModalOpen(true)}
             onToast={addToast}
           />
         )}
-        {activeTab === 'opd' && !patientToken && <LoginRequired role="patient" />}
+        {activeTab === 'triage' && role === 'hospital' && !staffToken && (
+          <LoginRequired role="hospital" onSignIn={() => setIsStaffLoginOpen(true)} />
+        )}
 
-        {/* Tab 3: Digital Health Locker & Bills (patient sign-in required) */}
+        {activeTab === 'opd' && patientToken && (
+          <OpdBooking onBookingSuccess={(booking) => addToast(`Token #${booking.token_number} generated for ${booking.patient_name}.`, 'ok')} onToast={addToast} />
+        )}
+        {activeTab === 'opd' && !patientToken && <LoginRequired role="patient" onSignIn={() => setIsPatientAuthOpen(true)} />}
+
         {activeTab === 'records' && patientToken && (
-          <PatientRecords
-            onToast={addToast}
-            onOpenPay={handleOpenPay}
-          />
+          <PatientRecords onToast={addToast} onOpenPay={handleOpenPay} />
         )}
-        {activeTab === 'records' && !patientToken && <LoginRequired role="patient" />}
+        {activeTab === 'records' && !patientToken && role === 'patient' && (
+          <LoginRequired role="patient" onSignIn={() => setIsPatientAuthOpen(true)} />
+        )}
+        {activeTab === 'records' && role === 'hospital' && staffToken && (
+          <PatientRecords onToast={addToast} onOpenPay={handleOpenPay} />
+        )}
+        {activeTab === 'records' && role === 'hospital' && !staffToken && (
+          <LoginRequired role="hospital" onSignIn={() => setIsStaffLoginOpen(true)} />
+        )}
 
-        {/* Tab 4: ER Dashboard (staff sign-in required) */}
         {activeTab === 'er' && staffToken && (
-          <ErDashboard
-            staffToken={staffToken}
-            staffHid={staffHid}
-            onOpenLogin={() => setIsLoginModalOpen(true)}
-            onOpenVision={handleOpenVision}
-            onToast={addToast}
-          />
+          <ErDashboard staffToken={staffToken} staffHid={staffHid} onOpenLogin={() => setIsStaffLoginOpen(true)} onOpenVision={handleOpenVision} onToast={addToast} />
         )}
-        {activeTab === 'er' && !staffToken && <LoginRequired role="hospital" />}
+        {activeTab === 'er' && !staffToken && <LoginRequired role="hospital" onSignIn={() => setIsStaffLoginOpen(true)} />}
 
-        {/* Tab 5: Outpatient Clinic Reception Desk (staff sign-in required) */}
         {activeTab === 'clinic' && staffToken && (
-          <ClinicDesk
-            staffToken={staffToken}
-            staffHid={staffHid}
-            onOpenLogin={() => setIsLoginModalOpen(true)}
-            onOpenPay={handleOpenPay}
-            onOpenComplete={handleOpenComplete}
-            onOpenReminders={() => setIsRemindersModalOpen(true)}
-            onToast={addToast}
-          />
+          <ClinicDesk staffToken={staffToken} staffHid={staffHid} onOpenLogin={() => setIsStaffLoginOpen(true)} onOpenPay={handleOpenPay} onOpenComplete={handleOpenComplete} onOpenReminders={() => setIsRemindersModalOpen(true)} onToast={addToast} />
         )}
-        {activeTab === 'clinic' && !staffToken && <LoginRequired role="hospital" />}
+        {activeTab === 'clinic' && !staffToken && <LoginRequired role="hospital" onSignIn={() => setIsStaffLoginOpen(true)} />}
 
-        {/* Tab 6: AI Conversational Triage (patient sign-in required) */}
         {activeTab === 'chat' && patientToken && (
           <div className="space-y-6">
             <TriageChat
@@ -486,51 +509,26 @@ export default function App() {
                   });
                   setRouteData({ ...res, origin: [lat, lon] });
                   addToast(`Triage complete: ESI ${triageResult.esi_level} — ${res.recommendations?.length || 0} hospitals mapped.`, 'ok');
-                } catch (e) {
-                  // routing optional
-                }
+                } catch (e) {}
               }}
               onToast={addToast}
             />
-            <HospitalResults
-              routeData={routeData}
-              activeLock={activeLock}
-              hideMap={isMenuOpen}
-              onDispatchSos={handleDispatchSos}
-              onBookOpd={() => setActiveTab('opd')}
-              onToast={addToast}
-            />
+            <HospitalResults routeData={routeData} activeLock={activeLock} hideMap={isMenuOpen} onDispatchSos={handleDispatchSos} onBookOpd={() => setActiveTab('opd')} onToast={addToast} />
           </div>
         )}
-        {activeTab === 'chat' && !patientToken && <LoginRequired role="patient" />}
+        {activeTab === 'chat' && !patientToken && <LoginRequired role="patient" onSignIn={() => setIsPatientAuthOpen(true)} />}
 
-        {/* Tab 7: Family Emergency Circle (patient sign-in required) */}
-        {activeTab === 'circle' && patientToken && (
-          <FamilyCircle
-            onToast={addToast}
-          />
-        )}
-        {activeTab === 'circle' && !patientToken && <LoginRequired role="patient" />}
+        {activeTab === 'circle' && patientToken && <FamilyCircle onToast={addToast} />}
+        {activeTab === 'circle' && !patientToken && <LoginRequired role="patient" onSignIn={() => setIsPatientAuthOpen(true)} />}
 
-        {/* Tab 8: Live Ambulance Tracking (staff sign-in required) */}
         {activeTab === 'ambulance' && staffToken && (
-          <AmbulanceTracker
-            hospitalId={role === 'hospital' ? staffHid : 'ALL'}
-            staffToken={staffToken}
-            onToast={addToast}
-          />
+          <AmbulanceTracker hospitalId={role === 'hospital' ? staffHid : 'ALL'} staffToken={staffToken} onToast={addToast} />
         )}
-        {activeTab === 'ambulance' && !staffToken && <LoginRequired role="hospital" />}
+        {activeTab === 'ambulance' && !staffToken && <LoginRequired role="hospital" onSignIn={() => setIsStaffLoginOpen(true)} />}
       </main>
 
-      {/* Mobile-first Bottom Navigation Dock with Emergency SOS */}
-      <BottomNav
-        activeTab={activeTab}
-        onChangeTab={setActiveTab}
-        role={role}
-      />
+      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} role={role} />
 
-      {/* 3 Dashes Navigation Drawer */}
       <MenuDrawer
         isOpen={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
@@ -540,88 +538,43 @@ export default function App() {
         onChangeTab={setActiveTab}
         onOpenVision={() => handleOpenVision(staffHid)}
         onOpenLowBandwidth={() => setIsLowBwModalOpen(true)}
-        onOpenLogin={() => setIsLoginModalOpen(true)}
+        onOpenLogin={() => role === 'hospital' ? setIsStaffLoginOpen(true) : setIsPatientAuthOpen(true)}
         staffToken={staffToken}
         patientToken={patientToken}
         onSignOut={handleSignOut}
+        onGoHome={() => {
+          setIsMenuOpen(false);
+          setView('landing');
+          const url = new URL(window.location.href);
+          url.searchParams.delete('view');
+          url.searchParams.delete('role');
+          window.history.replaceState({}, '', url);
+        }}
       />
 
-      {/* Other Modals */}
-      <StaffLoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-        onToast={addToast}
-      />
+      <PatientAuthModal isOpen={isPatientAuthOpen} onClose={() => setIsPatientAuthOpen(false)} onLoginSuccess={handlePatientLoginSuccess} />
+      <StaffLoginModal isOpen={isStaffLoginOpen} onClose={() => setIsStaffLoginOpen(false)} onLoginSuccess={handleLoginSuccess} onToast={addToast} />
+      <CrowdVisionModal isOpen={isVisionModalOpen} onClose={() => setIsVisionModalOpen(false)} hospitalId={visionHid} onToast={addToast} />
+      <CompleteEncounterModal isOpen={isCompleteModalOpen} onClose={() => setIsCompleteModalOpen(false)} apptId={completeData.apptId} patientName={completeData.patientName} staffToken={staffToken} onSuccess={() => {}} onToast={addToast} />
+      <PayBillModal isOpen={isPayModalOpen} onClose={() => setIsPayModalOpen(false)} billId={payBillData.id} amountInr={payBillData.amount} staffToken={staffToken} onSuccess={() => {}} onToast={addToast} />
+      <LowBandwidthModal isOpen={isLowBwModalOpen} onClose={() => setIsLowBwModalOpen(false)} triageData={triageData?.triage} onToast={addToast} />
+      <RemindersModal isOpen={isRemindersModalOpen} onClose={() => setIsRemindersModalOpen(false)} staffToken={staffToken} onToast={addToast} />
 
-      <CrowdVisionModal
-        isOpen={isVisionModalOpen}
-        onClose={() => setIsVisionModalOpen(false)}
-        hospitalId={visionHid}
-        onToast={addToast}
-      />
-
-      <CompleteEncounterModal
-        isOpen={isCompleteModalOpen}
-        onClose={() => setIsCompleteModalOpen(false)}
-        apptId={completeData.apptId}
-        patientName={completeData.patientName}
-        staffToken={staffToken}
-        onSuccess={() => {}}
-        onToast={addToast}
-      />
-
-      <PayBillModal
-        isOpen={isPayModalOpen}
-        onClose={() => setIsPayModalOpen(false)}
-        billId={payBillData.id}
-        amountInr={payBillData.amount}
-        staffToken={staffToken}
-        onSuccess={() => {}}
-        onToast={addToast}
-      />
-
-      <LowBandwidthModal
-        isOpen={isLowBwModalOpen}
-        onClose={() => setIsLowBwModalOpen(false)}
-        triageData={triageData?.triage}
-        onToast={addToast}
-      />
-
-      <RemindersModal
-        isOpen={isRemindersModalOpen}
-        onClose={() => setIsRemindersModalOpen(false)}
-        staffToken={staffToken}
-        onToast={addToast}
-      />
-
-      {/* Toast Notification Stack */}
-      <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+      <div className="fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50 space-y-2 max-w-sm w-full pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto p-3.5 rounded-xl border shadow-xl flex items-start gap-3 animate-in slide-in-from-right-5 ${
+            className={`pointer-events-auto p-3.5 rounded-xl border shadow-lg flex items-start gap-3 ${
               t.type === 'ok'
-                ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/90 dark:border-emerald-700/50 dark:text-emerald-100'
                 : t.type === 'err'
-                ? 'bg-rose-950/90 border-rose-500/40 text-rose-200'
-                : 'bg-slate-900/90 border-slate-700 text-slate-200'
+                ? 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/90 dark:border-rose-700/50 dark:text-rose-100'
+                : 'bg-white border-slate-200 text-slate-800 dark:bg-slate-900/95 dark:border-slate-700 dark:text-slate-100'
             }`}
           >
-            {t.type === 'ok' ? (
-              <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-emerald-400 mt-0.5" />
-            ) : t.type === 'err' ? (
-              <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-400 mt-0.5" />
-            ) : (
-              <Info className="w-5 h-5 flex-shrink-0 text-sky-400 mt-0.5" />
-            )}
-            <div className="flex-1 text-xs font-medium leading-relaxed">
-              {t.message}
-            </div>
-            <button
-              onClick={() => removeToast(t.id)}
-              className="text-slate-400 hover:text-white transition-colors"
-            >
+            {t.type === 'ok' ? <CheckCircle2 className="w-5 h-5 flex-shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" /> : t.type === 'err' ? <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" /> : <Info className="w-5 h-5 flex-shrink-0 text-teal-600 dark:text-teal-400 mt-0.5" />}
+            <div className="flex-1 text-xs font-medium leading-relaxed">{t.message}</div>
+            <button onClick={() => removeToast(t.id)} className="text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors" aria-label="Dismiss notification">
               <X className="w-4 h-4" />
             </button>
           </div>

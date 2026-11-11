@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { 
   Users, UserPlus, UserMinus, Heart, MapPin, Phone, Bell, 
   AlertTriangle, Shield, X, Settings, Save, Loader2, CheckCircle
@@ -108,7 +108,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
       });
       
       setShowSOSConfirm(false);
-      onToast?.(`🚨 SOS triggered! ${res.notified_members?.length || 0} contacts notified.`, 'ok');
+      onToast?.(`ðŸš¨ SOS triggered! ${res.notified_members?.length || 0} contacts notified.`, 'ok');
       
       // If triage was included, show results
       if (res.triage_result) {
@@ -138,7 +138,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-slate-400">
+      <div className="p-8 text-center text-[var(--text-muted)]">
         <Loader2 className="w-8 h-8 animate-spin mx-auto text-emerald-400 mb-2" />
         <p>Loading family circle...</p>
       </div>
@@ -147,12 +147,12 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
   if (!circle) {
     return (
-      <div className="text-center py-12 px-6 bg-slate-900/60 border border-slate-800 rounded-2xl">
+      <div className="text-center py-12 px-6 bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl">
         <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mx-auto mb-4 w-fit">
           <Users className="w-8 h-8" />
         </div>
-        <h3 className="font-bold text-lg text-slate-100 mb-2">No Family Circle Yet</h3>
-        <p className="text-sm text-slate-400 mb-6 max-w-sm mx-auto">
+        <h3 className="font-bold text-lg text-[var(--text-main)] mb-2">No Family Circle Yet</h3>
+        <p className="text-sm text-[var(--text-muted)] mb-6 max-w-sm mx-auto">
           Create an emergency circle to share your location and health info with trusted contacts during emergencies.
         </p>
         <button 
@@ -172,19 +172,19 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
   return (
     <div className="space-y-6">
       {/* Circle Header */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-5">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-lg text-slate-100">Family Emergency Circle</h3>
-              <p className="text-xs text-slate-400">{circle.members.length} member{circle.members.length !== 1 ? 's' : ''} • Circle ID: {circle.circle_id}</p>
+              <h3 className="font-bold text-lg text-[var(--text-main)]">Family Emergency Circle</h3>
+              <p className="text-xs text-[var(--text-muted)]">{circle.members.length} member{circle.members.length !== 1 ? 's' : ''} â€¢ Circle ID: {circle.circle_id}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={getToken} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1.5">
+            <button onClick={getToken} className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-muted)] text-xs font-medium border border-[var(--border)] transition-colors flex items-center gap-1.5">
               <Settings className="w-3.5 h-3.5" />
               Share Token
             </button>
@@ -198,13 +198,13 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
           className="w-full py-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-extrabold text-lg flex items-center justify-center gap-3 shadow-lg shadow-rose-600/30 transition-all active:scale-[0.98] disabled:opacity-50"
         >
           <AlertTriangle className="w-6 h-6 animate-pulse" />
-          <span>{sosLoading ? 'Sending SOS...' : '🚨 EMERGENCY SOS — ONE TAP'}</span>
+          <span>{sosLoading ? 'Sending SOS...' : 'ðŸš¨ EMERGENCY SOS â€” ONE TAP'}</span>
           <Phone className="w-5 h-5" />
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-slate-900/60 rounded-xl p-1 border border-slate-800">
+      <div className="flex gap-1 bg-slate-900/60 rounded-xl p-1 border border-[var(--border)]">
         {['members', 'health', 'sos-history'].map(tab => (
           <button
             key={tab}
@@ -212,7 +212,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
             className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
               activeTab === tab
                 ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
             }`}
           >
             {tab === 'members' && <><Users className="w-4 h-4 inline mr-1" />Contacts</>}
@@ -223,18 +223,18 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
       </div>
 
       {/* Tab Content */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-5">
         {activeTab === 'members' && (
           <div className="space-y-4">
             {/* Owner */}
-            <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-between">
+            <div className="p-4 rounded-xl bg-slate-800/50 border border-[var(--border)]/50 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold">
                   {owner?.name?.[0] || 'M'}
                 </div>
                 <div>
-                  <div className="font-semibold text-slate-100">{owner?.name || 'Me'}</div>
-                  <div className="text-xs text-slate-400 flex items-center gap-2">
+                  <div className="font-semibold text-[var(--text-main)]">{owner?.name || 'Me'}</div>
+                  <div className="text-xs text-[var(--text-muted)] flex items-center gap-2">
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">Owner</span>
                     <Phone className="w-3 h-3" /> {owner?.phone}
                   </div>
@@ -245,7 +245,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
             {/* Other Members */}
             {otherMembers.length === 0 ? (
-              <div className="text-center py-8 text-slate-400">
+              <div className="text-center py-8 text-[var(--text-muted)]">
                 <UserPlus className="w-10 h-10 mx-auto text-slate-600 mb-2" />
                 <p className="text-sm">No emergency contacts added yet</p>
                 <p className="text-xs mt-1">Add family members who should be notified during emergencies</p>
@@ -253,14 +253,14 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
             ) : (
               <div className="space-y-2">
                 {otherMembers.map((member) => (
-                  <div key={member.phone} className="p-3 rounded-xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-between">
+                  <div key={member.phone} className="p-3 rounded-xl bg-slate-800/50 border border-[var(--border)]/50 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400 font-bold">
                         {member.name[0]}
                       </div>
                       <div>
-                        <div className="font-semibold text-slate-100">{member.name}</div>
-                        <div className="text-xs text-slate-400 flex items-center gap-2">
+                        <div className="font-semibold text-[var(--text-main)]">{member.name}</div>
+                        <div className="text-xs text-[var(--text-muted)] flex items-center gap-2">
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300">{member.relation}</span>
                           <Phone className="w-3 h-3" /> {member.phone}
                           {member.notify_sos && <Bell className="w-3 h-3 text-emerald-400" title="Receives SOS alerts" />}
@@ -269,7 +269,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
                     </div>
                     <button
                       onClick={() => removeMember(member.phone)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
                       title="Remove contact"
                     >
                       <X className="w-4 h-4" />
@@ -283,7 +283,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
             {!editing && otherMembers.length < 5 && (
               <button
                 onClick={() => setEditing(true)}
-                className="w-full py-2 px-3 rounded-xl border-2 border-dashed border-slate-700 text-slate-400 hover:border-emerald-500 hover:text-emerald-400 transition-colors flex items-center justify-center gap-2"
+                className="w-full py-2 px-3 rounded-xl border-2 border-dashed border-[var(--border)] text-[var(--text-muted)] hover:border-emerald-500 hover:text-emerald-400 transition-colors flex items-center justify-center gap-2"
               >
                 <UserPlus className="w-5 h-5" />
                 <span>Add Emergency Contact</span>
@@ -291,14 +291,14 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
             )}
 
             {editing && (
-              <form onSubmit={addMember} className="space-y-3 p-4 bg-slate-800/50 rounded-xl border border-slate-700">
-                <h4 className="font-semibold text-slate-100">Add Emergency Contact</h4>
+              <form onSubmit={addMember} className="space-y-3 p-4 bg-slate-800/50 rounded-xl border border-[var(--border)]">
+                <h4 className="font-semibold text-[var(--text-main)]">Add Emergency Contact</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
                     value={editData.name}
                     onChange={e => setEditData({...editData, name: e.target.value})}
                     placeholder="Full Name"
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+                    className="bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-emerald-500"
                     required
                   />
                   <input
@@ -306,14 +306,14 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
                     value={editData.phone}
                     onChange={e => setEditData({...editData, phone: e.target.value})}
                     placeholder="Phone (10 digits)"
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+                    className="bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-emerald-500"
                     maxLength={10}
                     required
                   />
                   <select
                     value={editData.relation}
                     onChange={e => setEditData({...editData, relation: e.target.value})}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+                    className="bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-emerald-500"
                   >
                     <option value="Spouse">Spouse</option>
                     <option value="Parent">Parent</option>
@@ -328,7 +328,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
                   <button
                     type="button"
                     onClick={() => setEditing(false)}
-                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium border border-slate-700"
+                    className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-muted)] text-sm font-medium border border-[var(--border)]"
                   >
                     Cancel
                   </button>
@@ -346,61 +346,61 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
         {activeTab === 'health' && (
           <div className="space-y-4">
-            <h4 className="font-semibold text-slate-100 flex items-center gap-2">
+            <h4 className="font-semibold text-[var(--text-main)] flex items-center gap-2">
               <Heart className="w-5 h-5 text-rose-400" />
               Health Profile (Shared during SOS)
             </h4>
-            <p className="text-xs text-slate-400">This information is automatically sent to emergency contacts and hospitals during an SOS.</p>
+            <p className="text-xs text-[var(--text-muted)]">This information is automatically sent to emergency contacts and hospitals during an SOS.</p>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Conditions</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Conditions</label>
                 <textarea
                   value={circle.health_profile?.conditions?.join(', ') || ''}
                   onChange={e => setCircle(c => c ? {...c, health_profile: {...c.health_profile, conditions: e.target.value.split(',').map(s => s.trim()).filter(Boolean)}} : c)}
                   rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   placeholder="Hypertension, Diabetes, Asthma..."
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Allergies</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Allergies</label>
                 <textarea
                   value={circle.health_profile?.allergies?.join(', ') || ''}
                   onChange={e => setCircle(c => c ? {...c, health_profile: {...c.health_profile, allergies: e.target.value.split(',').map(s => s.trim()).filter(Boolean)}} : c)}
                   rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   placeholder="Penicillin, Sulfa drugs, Latex..."
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Medications</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Medications</label>
                 <textarea
                   value={circle.health_profile?.medications?.join(', ') || ''}
                   onChange={e => setCircle(c => c ? {...c, health_profile: {...c.health_profile, medications: e.target.value.split(',').map(s => s.trim()).filter(Boolean)}} : c)}
                   rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   placeholder="Amlodipine 5mg, Metformin 500mg..."
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">Blood Group</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Blood Group</label>
                 <input
                   value={circle.health_profile?.blood_group || ''}
                   onChange={e => setCircle(c => c ? {...c, health_profile: {...c.health_profile, blood_group: e.target.value.toUpperCase()}} : c)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                   placeholder="O+, A-, B+, AB+..."
                   maxLength={3}
                 />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Emergency Notes</label>
+              <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Emergency Notes</label>
               <textarea
                 value={circle.health_profile?.emergency_notes || ''}
                 onChange={e => setCircle(c => c ? {...c, health_profile: {...c.health_profile, emergency_notes: e.target.value}} : c)}
                 rows={2}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 placeholder="Pacemaker, previous stent, on blood thinners, etc."
               />
             </div>
@@ -409,14 +409,14 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
         {activeTab === 'sos-history' && (
           <div className="space-y-3">
-            <h4 className="font-semibold text-slate-100 flex items-center gap-2">
+            <h4 className="font-semibold text-[var(--text-main)] flex items-center gap-2">
               <Shield className="w-5 h-5 text-emerald-400" />
               SOS Event History
             </h4>
-            <p className="text-xs text-slate-400">Past emergency activations for this circle</p>
+            <p className="text-xs text-[var(--text-muted)]">Past emergency activations for this circle</p>
             <div className="max-h-64 overflow-y-auto space-y-2">
               {/* Would load from /api/circle/{circle_id}/sos */}
-              <div className="text-center py-8 text-slate-400 text-sm">
+              <div className="text-center py-8 text-[var(--text-muted)] text-sm">
                 No SOS events yet
               </div>
             </div>
@@ -426,26 +426,26 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
 
       {/* SOS Confirmation Modal */}
       {showSOSConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 text-slate-100 animate-in slide-in-from-bottom-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-6 text-[var(--text-main)] animate-in slide-in-from-bottom-4">
             <div className="flex items-center gap-3 mb-4">
               <div className="p-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
                 <AlertTriangle className="w-6 h-6 animate-pulse" />
               </div>
               <div>
                 <h3 className="text-lg font-bold">Confirm Emergency SOS</h3>
-                <p className="text-xs text-slate-400">This will notify all {circle.members.length} circle members and share your location</p>
+                <p className="text-xs text-[var(--text-muted)]">This will notify all {circle.members.length} circle members and share your location</p>
               </div>
             </div>
 
             <div className="space-y-3 mb-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1">What's happening? (optional)</label>
+                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">What's happening? (optional)</label>
                 <textarea
                   value={sosDetails.text}
                   onChange={e => setSosDetails({...sosDetails, text: e.target.value})}
                   rows={3}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500"
+                  className="w-full bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] placeholder-slate-500 focus:outline-none focus:border-rose-500"
                   placeholder="Chest pain, difficulty breathing, accident, etc."
                 />
               </div>
@@ -455,14 +455,14 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
                   value={sosDetails.age}
                   onChange={e => setSosDetails({...sosDetails, age: e.target.value})}
                   placeholder="Age"
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-rose-500"
+                  className="bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-rose-500"
                 />
                 <input
                   type="text"
                   value={sosDetails.vitals?.spo2 ? `SpO2: ${sosDetails.vitals.spo2}%` : ''}
                   onChange={e => setSosDetails({...sosDetails, vitals: {...sosDetails.vitals, spo2: parseInt(e.target.value) || undefined}})}
                   placeholder="SpO2 %"
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-rose-500"
+                  className="bg-slate-50 border border-[var(--border)] dark:bg-slate-950 dark:border-[var(--border)] rounded-xl px-3 py-2 text-sm text-[var(--text-main)] focus:outline-none focus:border-rose-500"
                 />
               </div>
             </div>
@@ -470,7 +470,7 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
             <div className="flex gap-3">
               <button
                 onClick={() => setShowSOSConfirm(false)}
-                className="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700"
+                className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[var(--text-main)] font-semibold border border-[var(--border)]"
               >
                 Cancel
               </button>
@@ -488,3 +488,4 @@ export default function FamilyCircle({ onToast, userPhone = '9876543210' }) {
     </div>
   );
 }
+
