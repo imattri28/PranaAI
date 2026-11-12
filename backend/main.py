@@ -704,7 +704,23 @@ async def lifespan(app: FastAPI):
 # ----------------------------------------------------------------------------------- app
 
 app = FastAPI(title="Prana AI", version=VERSION, lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
+# CORS origins: must be explicitly configured. Production requires CORS_ORIGINS set.
+# Development may use localhost defaults; wildcard ("*") is never allowed in production.
+_cors_origins_str = os.getenv("CORS_ORIGINS", None)
+if _cors_origins_str:
+    _cors_origins = [o.strip() for o in _cors_origins_str.split(",") if o.strip()]
+else:
+    _prag_env = os.getenv("PRANA_ENV", "development")
+    if _prag_env == "production":
+        raise RuntimeError(
+            "CORS_ORIGINS must be set in production environment. "
+            "Set CORS_ORIGINS=https://your-frontend.com in your .env."
+        )
+    # Development default: explicit localhost origins, NOT wildcard "*".
+    # Adjust these for your dev frontend origin as needed.
+    _cors_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["*"],
                    allow_headers=["*"])  # R-05
 install_error_handlers(app)
 
@@ -978,11 +994,14 @@ async def auth_send_otp(request: Request, req: SendOTP):
 async def auth_verify_otp(request: Request, req: VerifyOTP):
     ip = request.client.host if request.client else "unknown"
     phone = (req.phone or "").strip()
-    allowed, retry_after = rl.limiter().check(
-        f"verify-otp:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW)
-    if not allowed:
-        raise ApiError(429, "RATE_LIMITED", "Too many OTP verification attempts",
-                       {"retry_after": retry_after})
+    for key, limit, window in (
+        (f"verify-otp:ip:{ip}", rl.OTP_VERIFY_LIMIT, rl.OTP_VERIFY_WINDOW),
+        (f"verify-otp:phone:{phone}", rl.OTP_VERIFY_LIMIT, rl.OTP_VERIFY_WINDOW),
+    ):
+        allowed, retry_after = rl.limiter().check(key, limit, window)
+        if not allowed:
+            raise ApiError(429, "RATE_LIMITED", "Too many OTP verification attempts",
+                           {"retry_after": retry_after})
     try:
         pat.verify_otp(phone)
     except ValueError as exc:

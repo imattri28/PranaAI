@@ -131,13 +131,17 @@ def _turnstile_config() -> dict:
 def verify_turnstile(token: str, remote_ip: Optional[str] = None) -> bool:
     """Verify a Turnstile challenge token with Cloudflare.
 
-    Uses Turnstile test keys locally (always pass) so development works without
-    a real site/secret. Production requires TURNSTILE_SECRET_KEY set.
+    Uses Turnstile test keys locally (only when TURNSTILE_TEST_KEYS_ENABLED is set)
+    so development works without a real site/secret. Production requires
+    TURNSTILE_SECRET_KEY set with TURNSTILE_TEST_KEYS_ENABLED not enabled.
     """
     cfg = _turnstile_config()
     secret = cfg["secret_key"]
-    # Turnstile documented test keys — always valid locally.
-    if secret == "1x0000000000000000000000000000000000" or not secret:
+    test_keys_enabled = os.getenv("TURNSTILE_TEST_KEYS_ENABLED", "false").lower() in (
+        "true", "1", "yes"
+    )
+    # Turnstile documented test keys — only valid when explicitly enabled for development.
+    if secret == "1x0000000000000000000000000000000000" and test_keys_enabled:
         return True
 
     try:
@@ -156,4 +160,10 @@ def turnstile_enforced() -> bool:
     """True when production Turnstile keys are configured (not test/dev keys)."""
     cfg = _turnstile_config()
     secret = cfg["secret_key"]
-    return bool(secret and secret != "1x0000000000000000000000000000000000")
+    test_keys_enabled = os.getenv("TURNSTILE_TEST_KEYS_ENABLED", "false").lower() in (
+        "true", "1", "yes"
+    )
+    # Production: real secret key must be configured (not test keys).
+    # Development: test keys may be used when explicitly enabled.
+    return bool(secret and secret != "1x0000000000000000000000000000000000"
+                and not test_keys_enabled)

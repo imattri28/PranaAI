@@ -26,6 +26,8 @@ FORGOT_LIMIT = int(os.getenv("RATE_LIMIT_FORGOT", "3"))
 FORGOT_WINDOW = int(os.getenv("RATE_LIMIT_FORGOT_WINDOW", "3600"))
 OTP_SEND_LIMIT = int(os.getenv("RATE_LIMIT_OTP_SEND", "5"))
 OTP_SEND_WINDOW = int(os.getenv("RATE_LIMIT_OTP_SEND_WINDOW", "3600"))
+OTP_VERIFY_LIMIT = int(os.getenv("RATE_LIMIT_OTP_VERIFY", "10"))
+OTP_VERIFY_WINDOW = int(os.getenv("RATE_LIMIT_OTP_VERIFY_WINDOW", "300"))  # 5 min
 
 
 class BaseRateLimiter:

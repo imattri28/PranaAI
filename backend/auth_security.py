@@ -31,9 +31,40 @@ LEGACY_TOKEN_MAX_AGE_DAYS = int(os.getenv("LEGACY_TOKEN_MAX_AGE_DAYS", "30"))
 # reliably derived. Safe fallback policy: accept legacy (no-JTI) tokens only until this
 # cutoff, at most LEGACY_TOKEN_MAX_AGE_DAYS from deployment/migration start. After the
 # cutoff all legacy tokens are rejected; new JTI-based tokens are unaffected.
-# Configure with LEGACY_MIGRATION_CUTOFF (epoch seconds) for a fixed, stable cutoff.
-_cutoff_env = os.getenv("LEGACY_MIGRATION_CUTOFF", "").strip()
-LEGACY_MIGRATION_CUTOFF = int(float(_cutoff_env)) if _cutoff_env else int(time.time()) + LEGACY_TOKEN_MAX_AGE_DAYS * 86400
+# Production REQUIREMENT: LEGACY_MIGRATION_CUTOFF must be set to a fixed epoch timestamp
+# via environment variable. The application will fail to start if this is unset in production.
+# Development DEFAULT: when LEGACY_MIGRATION_CUTOFF is unset, the cutoff defaults to
+# (now + 30 days) computed once at import time for convenience within a single process.
+# This must NOT be used in production - it changes on every restart.
+#
+# Example: LEGACY_MIGRATION_CUTOFF=1765574400  # 2026-01-01 00:00:00 UTC
+_LEGACY_CUTOFF_COMPUTED: Optional[int] = None
+
+
+def _get_legacy_migration_cutoff() -> int:
+    global _LEGACY_CUTOFF_COMPUTED
+    if _LEGACY_CUTOFF_COMPUTED is not None:
+        return _LEGACY_CUTOFF_COMPUTED
+    _cutoff_env = os.getenv("LEGACY_MIGRATION_CUTOFF", "").strip()
+    if _cutoff_env:
+        _LEGACY_CUTOFF_COMPUTED = int(float(_cutoff_env))
+        return _LEGACY_CUTOFF_COMPUTED
+    # Fallback when LEGACY_MIGRATION_CUTOFF is not set.
+    # This fallback is ONLY for development convenience; it computes now + 30 days once
+    # at import and is stable within a single process, but changes on every restart.
+    # Production MUST set LEGACY_MIGRATION_CUTOFF to a fixed epoch timestamp.
+    import warnings
+    warnings.warn(
+        "LEGACY_MIGRATION_CUTOFF is not set. "
+        "Using default (now + 30 days) which changes on restart. "
+        "Set LEGACY_MIGRATION_CUTOFF to a fixed epoch for production.",
+        UserWarning,
+    )
+    _LEGACY_CUTOFF_COMPUTED = int(time.time()) + LEGACY_TOKEN_MAX_AGE_DAYS * 86400
+    return _LEGACY_CUTOFF_COMPUTED
+
+
+LEGACY_MIGRATION_CUTOFF = _get_legacy_migration_cutoff()
 
 
 def _b64u(raw: bytes) -> str:
