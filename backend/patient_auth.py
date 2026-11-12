@@ -7,15 +7,20 @@ import re
 import secrets
 import sqlite3
 import threading
+import auth_sessions as ses
+import auth_notifications as notifier
+
 from datetime import datetime, timezone
 from typing import Optional
 
-PATIENT_SECRET = os.getenv("PATIENT_SECRET") or secrets.token_hex(32)
-PATIENT_TTL_SECONDS = int(os.getenv("PATIENT_TTL", str(30 * 24 * 3600)))  # 30 days
+from auth_security import PATIENT_SECRET, PATIENT_TTL_SECONDS, hash_password, encode_hash, verify_stored
 DB_PATH = os.getenv("PRANA_DB", "").strip()
 
 _sqlite_lock = threading.Lock()
 _sqlite_conn = None
+
+# In-memory code store for demo/tests when PRANA_DB is unset.
+_CODE_STORE: dict[str, dict] = {}
 
 
 def _init_sqlite() -> None:
@@ -28,17 +33,36 @@ def _init_sqlite() -> None:
         CREATE TABLE IF NOT EXISTS patient_auth(
             email TEXT PRIMARY KEY, password_hash TEXT NOT NULL,
             patient_id TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL,
-            phone TEXT UNIQUE, age INTEGER, gender TEXT);
+            phone TEXT UNIQUE, age INTEGER, gender TEXT,
+            email_verified INTEGER,
+            email_verify_code_hash TEXT,
+            email_verify_expires TEXT,
+            email_verify_sent_at TEXT,
+            reset_code_hash TEXT,
+            reset_expires TEXT,
+            reset_sent_at TEXT,
+            phone_verified INTEGER,
+            phone_otp_id TEXT);
         CREATE INDEX IF NOT EXISTS ix_patient_auth_email ON patient_auth(email);
         CREATE INDEX IF NOT EXISTS ix_patient_auth_phone ON patient_auth(phone);
         """)
-        # ponytail: cheap migration for existing DBs; add proper migrations when schema churn grows.
-        for col, ddl in [("phone", "TEXT"), ("age", "INTEGER"), ("gender", "TEXT")]:
+        # ponytail: cheap idempotent migrations for existing DBs.
+        for col, ddl in [("phone", "TEXT"), ("age", "INTEGER"), ("gender", "TEXT"),
+                         ("email_verified", "INTEGER"), ("email_verify_code_hash", "TEXT"),
+                         ("email_verify_expires", "TEXT"), ("email_verify_sent_at", "TEXT"),
+                         ("reset_code_hash", "TEXT"), ("reset_expires", "TEXT"),
+                         ("reset_sent_at", "TEXT"), ("phone_verified", "INTEGER"),
+                         ("phone_otp_id", "TEXT")]:
             try:
                 _sqlite_conn.execute(f"ALTER TABLE patient_auth ADD COLUMN {col} {ddl}")
             except Exception:
                 pass
+        # Existing users stay verified-by-default (NULL -> 1). New registrations opt into
+        # the verification requirement explicitly (they set email_verified=0 themselves).
+        _sqlite_conn.execute("UPDATE patient_auth SET email_verified=1 WHERE email_verified IS NULL")
+        _sqlite_conn.execute("UPDATE patient_auth SET phone_verified=1 WHERE phone_verified IS NULL")
         _sqlite_conn.commit()
+        ses.init_db()
 
 
 def _load_from_sqlite() -> None:
@@ -48,12 +72,13 @@ def _load_from_sqlite() -> None:
         _init_sqlite()
         with _sqlite_lock:
             rows = _sqlite_conn.execute(
-                "SELECT email,password_hash,patient_id,name,created_at,phone,age,gender "
-                "FROM patient_auth").fetchall()
-        for email, ph, pid, name, created, phone, age, gender in rows:
+            "SELECT email,password_hash,patient_id,name,created_at,phone,age,gender,"
+            "email_verified,phone_verified FROM patient_auth").fetchall()
+        for email, ph, pid, name, created, phone, age, gender, ev, pv in rows:
             CREDENTIALS[email] = {
                 "password_hash": ph, "patient_id": pid, "name": name,
                 "created_at": created, "phone": phone, "age": age, "gender": gender,
+                "email_verified": ev, "phone_verified": pv,
             }
     except Exception:
         pass
@@ -115,9 +140,10 @@ def _persist(rec: dict) -> None:
         _init_sqlite()
         with _sqlite_lock:
             _sqlite_conn.execute(
-                "INSERT OR REPLACE INTO patient_auth(email,password_hash,patient_id,name,created_at,phone,age,gender) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO patient_auth(email,password_hash,patient_id,name,created_at,phone,age,gender,email_verified,phone_verified) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (rec["email"], rec["password_hash"], rec["patient_id"], rec["name"],
-                 rec["created_at"], rec.get("phone"), rec.get("age"), rec.get("gender")))
+                 rec["created_at"], rec.get("phone"), rec.get("age"), rec.get("gender"),
+                 rec.get("email_verified"), rec.get("phone_verified")))
             _sqlite_conn.commit()
     except Exception:
         pass
@@ -152,7 +178,9 @@ def _norm_age(age) -> int:
 def _public(rec: dict) -> dict:
     return {"patient_id": rec["patient_id"], "email": rec["email"], "name": rec.get("name"),
             "phone": rec.get("phone"), "age": rec.get("age"), "gender": rec.get("gender"),
-            "created_at": rec.get("created_at")}
+            "created_at": rec.get("created_at"),
+            "email_verified": bool(rec.get("email_verified")),
+            "phone_verified": bool(rec.get("phone_verified"))}
 
 
 def signup(email: str, password: str, name: str, phone: str = "", age=None, gender: str = "") -> dict:
@@ -174,14 +202,16 @@ def signup(email: str, password: str, name: str, phone: str = "", age=None, gend
     patient_id = f"PAT-{secrets.token_hex(4).upper()}"
     now = _now_iso()
     rec = {
-        "password_hash": _pw_hash(password), "patient_id": patient_id,
+        "password_hash": encode_hash(*hash_password(password)), "patient_id": patient_id,
         "name": name, "created_at": now, "email": email,
         "phone": phone_n, "age": age_n, "gender": gender_n,
+        "email_verified": 0, "phone_verified": 0,
     }
     CREDENTIALS[email] = rec
     _persist(rec)
-    token = _make_patient_token(email, patient_id)
-    return {"token": token, **_public(rec), "expires_in": PATIENT_TTL_SECONDS}
+    sess = ses.create_session(sub=email, role="patient", display_name=name,
+                              patient_id=patient_id, ttl=PATIENT_TTL_SECONDS)
+    return {"token": sess["token"], **_public(rec), "expires_in": sess["expires_in"]}
 
 
 def _find_by_identifier(identifier: str) -> Optional[dict]:
@@ -200,10 +230,329 @@ def _find_by_identifier(identifier: str) -> Optional[dict]:
 
 def login(identifier: str, password: str) -> dict:
     rec = _find_by_identifier(identifier)
-    if rec is None or not hmac.compare_digest(rec["password_hash"], _pw_hash(password or "")):
+    if rec is None:
         raise ValueError("Invalid email/phone or password")
-    token = _make_patient_token(rec["email"], rec["patient_id"])
-    return {"token": token, **_public(rec), "expires_in": PATIENT_TTL_SECONDS}
+    stored = rec["password_hash"]
+    if ":" in stored:
+        # New per-user salt format
+        if not verify_stored(password, stored):
+            raise ValueError("Invalid email/phone or password")
+    else:
+        # Legacy static-salt format (_pw_hash with PATIENT_SECRET)
+        if not hmac.compare_digest(_pw_hash(password or ""), stored):
+            raise ValueError("Invalid email/phone or password")
+        # Transparently upgrade to per-user salt
+        salt, new_hash = hash_password(password or "")
+        rec["password_hash"] = encode_hash(salt, new_hash)
+        _persist(rec)
+    sess = ses.create_session(sub=rec["email"], role="patient",
+                              display_name=rec.get("name", ""),
+                              patient_id=rec["patient_id"], ttl=PATIENT_TTL_SECONDS)
+    return {"token": sess["token"], **_public(rec), "expires_in": sess["expires_in"]}
+
+
+def _code_hmac(code: str) -> str:
+    return hmac.new(PATIENT_SECRET.encode(), code.encode(), hashlib.sha256).hexdigest()
+
+
+def _iso_from_ts(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _store_code(email: str, kind: str, code: str, ttl_seconds: int) -> None:
+    """Atomically store a hashed verification/reset code with expiry."""
+    code_hash = _code_hmac(code)
+    expires = _iso_from_ts(int(_ts()) + ttl_seconds)
+    field_hash = f"{kind}_code_hash"
+    field_expires = f"{kind}_expires"
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            _sqlite_conn.execute("BEGIN IMMEDIATE")
+            _sqlite_conn.execute(
+                f"UPDATE patient_auth SET {field_hash}=?, {field_expires}=? WHERE email=?",
+                (code_hash, expires, email))
+            _sqlite_conn.commit()
+    _CODE_STORE[email] = {kind: {"hash": code_hash, "expires": expires, "used": False}}
+
+
+def _consume_code(email: str, kind: str, code: str) -> bool:
+    """Verify + consume a code atomically. Single-use: marks used after success."""
+    code_hash = _code_hmac(code)
+    now_iso = _now_iso()
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            _sqlite_conn.execute("BEGIN IMMEDIATE")
+            row = _sqlite_conn.execute(
+                f"SELECT {kind}_code_hash, {kind}_expires FROM patient_auth WHERE email=?",
+                (email,)).fetchone()
+            if row is None:
+                _sqlite_conn.rollback()
+                return False
+            stored_hash, expires = row
+            if not stored_hash or expires <= now_iso:
+                _sqlite_conn.rollback()
+                return False
+            if not hmac.compare_digest(stored_hash, code_hash):
+                _sqlite_conn.rollback()
+                return False
+            _sqlite_conn.execute(
+                f"UPDATE patient_auth SET {kind}_code_hash=NULL, {kind}_expires=NULL WHERE email=?",
+                (email,))
+            _sqlite_conn.commit()
+        return True
+    entry = _CODE_STORE.get(email, {}).get(kind)
+    if not entry or entry["used"] or entry["expires"] <= now_iso:
+        return False
+    if not hmac.compare_digest(entry["hash"], code_hash):
+        return False
+    entry["used"] = True
+    return True
+
+
+def send_email_verification(email: str) -> None:
+    """Issue a short-lived, single-use email verification code and send it."""
+    email = (email or "").strip().lower()
+    rec = CREDENTIALS.get(email)
+    if rec is None:
+        raise ValueError("Invalid email/phone or password")
+    code = secrets.token_urlsafe(32)
+    _store_code(email, "email_verify", code, ttl_seconds=900)  # 15 min
+    with _sqlite_lock:
+        if DB_PATH:
+            _init_sqlite()
+            _sqlite_conn.execute("UPDATE patient_auth SET email_verify_sent_at=? WHERE email=?",
+                                 (_now_iso(), email))
+            _sqlite_conn.commit()
+        if email in CREDENTIALS:
+            CREDENTIALS[email]["email_verify_sent_at"] = _now_iso()
+    notifier.send_verification_email(email, code)
+
+
+def verify_email(email: str, code: str) -> None:
+    """Consume a verification code and mark the email verified."""
+    email = (email or "").strip().lower()
+    if not _consume_code(email, "email_verify", code):
+        raise ValueError("Invalid or expired verification code")
+    with _sqlite_lock:
+        if DB_PATH:
+            _init_sqlite()
+            _sqlite_conn.execute("UPDATE patient_auth SET email_verified=1 WHERE email=?",
+                                 (email,))
+            _sqlite_conn.commit()
+        if email in CREDENTIALS:
+            CREDENTIALS[email]["email_verified"] = 1
+
+
+def request_password_reset(email: str) -> None:
+    """Issue a password-reset code. Always succeeds (no account enumeration)."""
+    email = (email or "").strip().lower()
+    rec = CREDENTIALS.get(email)
+    if rec is None:
+        # Account does not exist — pretend success to avoid enumeration.
+        notifier.send_reset_email(email, "000000")
+        return
+    code = secrets.token_urlsafe(32)
+    _store_code(email, "reset", code, ttl_seconds=1800)  # 30 min
+    with _sqlite_lock:
+        if DB_PATH:
+            _init_sqlite()
+            _sqlite_conn.execute("UPDATE patient_auth SET reset_sent_at=? WHERE email=?",
+                                 (_now_iso(), email))
+            _sqlite_conn.commit()
+        if email in CREDENTIALS:
+            CREDENTIALS[email]["reset_sent_at"] = _now_iso()
+    notifier.send_reset_email(email, code)
+
+
+def consume_password_reset(code: str, new_password: str) -> str:
+    """Consume a reset code atomically, rehash password, revoke all sessions.
+
+    Returns the email of the reset account.
+    """
+    if len(new_password or "") < 6:
+        raise ValueError("Password must be at least 6 characters")
+    # Find the email owning this code (linear scan; code table is small).
+    target_email = None
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            _sqlite_conn.execute("BEGIN IMMEDIATE")
+            now_iso = _now_iso()
+            rows = _sqlite_conn.execute(
+                "SELECT email, reset_code_hash, reset_expires FROM patient_auth "
+                "WHERE reset_code_hash IS NOT NULL AND reset_expires > ?",
+                (now_iso,)).fetchall()
+            for email, stored_hash, expires in rows:
+                if stored_hash and hmac.compare_digest(stored_hash, _code_hmac(code)):
+                    target_email = email
+                    break
+            if target_email is None:
+                _sqlite_conn.rollback()
+                raise ValueError("Invalid or expired reset code")
+            salt, new_hash = hash_password(new_password)
+            _sqlite_conn.execute(
+                "UPDATE patient_auth SET password_hash=?, reset_code_hash=NULL, "
+                "reset_expires=NULL WHERE email=?",
+                (new_hash, target_email))
+            _sqlite_conn.commit()
+    else:
+        now_iso = _now_iso()
+        for email, entry in list(_CODE_STORE.items()):
+            e = entry.get("reset")
+            if e and not e["used"] and e["expires"] > now_iso \
+                    and hmac.compare_digest(e["hash"], _code_hmac(code)):
+                target_email = email
+                e["used"] = True
+                break
+        if target_email is None:
+            raise ValueError("Invalid or expired reset code")
+        if target_email in CREDENTIALS:
+            salt, new_hash = hash_password(new_password)
+            CREDENTIALS[target_email]["password_hash"] = new_hash
+    # Revoke all sessions for the identity after a successful reset.
+    ses.revoke_all(target_email, "patient")
+    return target_email
+
+
+# ------------------------------------------------------------------ phone OTP
+
+OTP_DIGITS = 6
+OTP_TTL_SECONDS = 5 * 60          # 5-minute expiration
+OTP_MAX_ATTEMPTS = 5              # max verification attempts per OTP
+OTP_RESEND_COOLDOWN = 60          # seconds between resends
+OTP_RESEND_HOURLY_LIMIT = 5       # max resends per hour per phone
+
+
+def _generate_otp() -> str:
+    """Six-digit OTP via secrets.randbelow, zero-padded."""
+    return f"{secrets.randbelow(10**OTP_DIGITS):0{OTP_DIGITS}d}"
+
+
+def _ts_from_iso(s: str) -> float:
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _otp_active(phone: str, channel: str) -> Optional[dict]:
+    """Return the current unconsumed OTP row for phone+channel, else None."""
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            now_iso = _now_iso()
+            row = _sqlite_conn.execute(
+                "SELECT id, code_hmac, expires_at, attempts, max_attempts, used, resend_count, last_resend_at"
+                " FROM otp_challenges WHERE sub=? AND channel=? AND used=0"
+                " ORDER BY created_at DESC LIMIT 1",
+                (phone, channel)).fetchone()
+            if row is None:
+                return None
+            return {"id": row[0], "hash": row[1], "expires": row[2], "attempts": row[3],
+                    "max_attempts": row[4], "used": bool(row[5]),
+                    "resend_count": row[6], "last_resend_at": row[7]}
+    return _CODE_STORE.get(f"otp:{phone}:{channel}")
+
+
+def _otp_create(phone: str, channel: str, code: str) -> None:
+    """Atomically create/replace an OTP challenge for phone+channel."""
+    code_hash = _code_hmac(code)
+    now_iso = _now_iso()
+    expires = _iso_from_ts(int(_ts()) + OTP_TTL_SECONDS)
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            _sqlite_conn.execute("BEGIN IMMEDIATE")
+            _sqlite_conn.execute(
+                "DELETE FROM otp_challenges WHERE sub=? AND channel=? AND used=0",
+                (phone, channel))
+            _sqlite_conn.execute(
+                "INSERT INTO otp_challenges(id,sub,channel,code_hmac,created_at,expires_at,attempts,max_attempts,used,resend_count,last_resend_at)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (secrets.token_hex(16), phone, channel, code_hash, now_iso, expires,
+                 0, OTP_MAX_ATTEMPTS, 0, 1, now_iso))
+            _sqlite_conn.commit()
+    _CODE_STORE[f"otp:{phone}:{channel}"] = {"hash": code_hash, "expires": expires,
+                                             "used": False, "attempts": 0,
+                                             "resend_count": 1, "last_resend_at": now_iso}
+
+
+def send_otp(phone: str, channel: str = "sms") -> None:
+    """Send a 6-digit OTP to phone. Enforces resend cooldown + hourly limit."""
+    phone = _norm_phone(phone)
+    now = int(_ts())
+    existing = _otp_active(phone, channel)
+    if existing and not existing["used"]:
+        last_resend = _ts_from_iso(existing.get("last_resend_at") or "0")
+        if now - last_resend < OTP_RESEND_COOLDOWN:
+            raise ValueError("Please wait before requesting another OTP")
+        # hourly limit
+        hour_ago = now - 3600
+        if last_resend > hour_ago and existing.get("resend_count", 0) >= OTP_RESEND_HOURLY_LIMIT:
+            raise ValueError("OTP resend limit reached for this hour")
+    code = _generate_otp()
+    _otp_create(phone, channel, code)
+    if channel == "sms":
+        notifier.send_otp_sms(phone, code)
+    else:
+        notifier.send_verification_email(phone, code)
+
+
+def verify_otp(phone: str, code: str) -> None:
+    """Verify a 6-digit OTP. Single-use; max 5 attempts; replay-proof."""
+    phone = _norm_phone(phone)
+    now_iso = _now_iso()
+    if DB_PATH:
+        with _sqlite_lock:
+            _init_sqlite()
+            _sqlite_conn.execute("BEGIN IMMEDIATE")
+            row = _sqlite_conn.execute(
+                "SELECT id, code_hmac, expires_at, attempts, max_attempts, used"
+                " FROM otp_challenges WHERE sub=? AND channel='sms' AND used=0"
+                " ORDER BY created_at DESC LIMIT 1",
+                (phone,)).fetchone()
+            if row is None:
+                _sqlite_conn.rollback()
+                raise ValueError("No active OTP for this phone")
+            oid, stored_hash, expires, attempts, max_attempts, used = row
+            if expires <= now_iso:
+                _sqlite_conn.rollback()
+                raise ValueError("OTP expired")
+            if attempts >= max_attempts:
+                _sqlite_conn.execute(
+                    "UPDATE otp_challenges SET used=1 WHERE id=?", (oid,))
+                _sqlite_conn.commit()
+                raise ValueError("OTP verification attempts exhausted")
+            if not hmac.compare_digest(stored_hash, _code_hmac(code)):
+                _sqlite_conn.execute(
+                    "UPDATE otp_challenges SET attempts=attempts+1 WHERE id=?", (oid,))
+                _sqlite_conn.commit()
+                raise ValueError("Invalid OTP code")
+            # success — mark used, verify phone
+            _sqlite_conn.execute(
+                "UPDATE otp_challenges SET used=1 WHERE id=?", (oid,))
+            _sqlite_conn.execute(
+                "UPDATE patient_auth SET phone_verified=1, phone_otp_id=? WHERE phone=?",
+                (oid, phone))
+            _sqlite_conn.commit()
+    else:
+        entry = _CODE_STORE.get(f"otp:{phone}:sms")
+        if not entry or entry["used"] or entry["expires"] <= now_iso:
+            raise ValueError("No active OTP for this phone")
+        if entry["attempts"] >= entry["max_attempts"]:
+            entry["used"] = True
+            raise ValueError("OTP verification attempts exhausted")
+        if not hmac.compare_digest(entry["hash"], _code_hmac(code)):
+            entry["attempts"] += 1
+            raise ValueError("Invalid OTP code")
+        entry["used"] = True
+        # mark phone_verified on the matching patient record (keyed by email)
+        for rec in CREDENTIALS.values():
+            if rec.get("phone") == phone:
+                rec["phone_verified"] = 1
+                break
 
 
 def get_patient_by_email(email: str) -> Optional[dict]:

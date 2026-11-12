@@ -30,6 +30,12 @@ import hospital_data as hd
 import clinic
 import ml_predictor as mp
 import vision_crowd as vc
+import auth_security as sec
+import auth_sessions as ses
+import staff_auth
+import rate_limiter as rl
+import auth_notifications as notifier
+from auth_security import _b64u as _b64u, _b64u_dec as _b64u_dec  # re-exported for family_circle
 # Phase 2 modules are imported further down (after shared helpers are defined) to
 # avoid a circular import: they `from main import ...` at their own module top.
 
@@ -126,39 +132,12 @@ class VisionRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=1, max_length=128)
+    captcha_token: Optional[str] = None
 
 
-# ----------------------------------------------------- ER staff auth (prototype, stdlib)
-# HMAC-signed expiring token, PBKDF2 password check — zero new dependencies (R-01).
-
-def _b64u(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-
-def _b64u_dec(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
-def _make_token(username: str) -> str:
-    payload = _b64u(json.dumps({"sub": username,
-                                "exp": int(hd.now_utc().timestamp()) + AUTH_TTL_SECONDS}).encode())
-    sig = _b64u(hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).digest())
-    return f"{payload}.{sig}"
-
-
-def _verify_token(token: str) -> Optional[dict]:
-    try:
-        payload, sig = token.split(".")
-        want = _b64u(hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(sig, want):
-            return None
-        data = json.loads(_b64u_dec(payload))
-        if data.get("exp", 0) < int(hd.now_utc().timestamp()):
-            return None
-        return data
-    except Exception:
-        return None
-
+# ----------------------------------------------------- Auth sessions (shared, staff + patient)
+# HMAC-signed expiring token carried in a revocable JTI session registry (R-01).
+# Legacy tokens without JTI still verify by signature but cannot be revoked.
 
 def _token_from_request(request: Request) -> str:
     auth = request.headers.get("Authorization", "")
@@ -166,10 +145,7 @@ def _token_from_request(request: Request) -> str:
 
 
 def _staff_identity(token: str) -> Optional[dict]:
-    creds = _verify_token(token)
-    if creds and creds.get("sub") in hd.STAFF_ACCOUNTS:
-        return creds
-    return None
+    return ses.verify_session(token, "staff")
 
 
 async def require_staff(request: Request) -> dict:
@@ -180,11 +156,24 @@ async def require_staff(request: Request) -> dict:
 
 
 async def require_patient(request: Request) -> dict:
-    auth = request.headers.get("Authorization", "")
-    token = auth[7:].strip() if auth.startswith("Bearer ") else request.query_params.get("token", "")
-    data = pat._verify_patient_token(token)
+    data = ses.verify_session(_token_from_request(request), "patient")
     if data is None:
         raise ApiError(401, "UNAUTHORIZED", "Patient sign-in required")
+    rec = pat.get_patient_by_email(data.get("sub", ""))
+    if rec is None or not rec.get("email_verified"):
+        raise ApiError(403, "VERIFICATION_REQUIRED", "Email verification required")
+    return data
+
+
+async def require_staff_or_patient(request: Request) -> dict:
+    """Accept either a staff or patient session (for logout / sessions endpoints)."""
+    token = _token_from_request(request)
+    data = ses.verify_session(token, "staff")
+    if data is not None:
+        return data
+    data = ses.verify_session(token, "patient")
+    if data is None:
+        raise ApiError(401, "UNAUTHORIZED", "Sign-in required")
     return data
 
 
@@ -219,7 +208,10 @@ def install_error_handlers(app: FastAPI) -> None:
         else:
             code = _STATUS_TO_CODE.get(exc.status_code, "INTERNAL_ERROR")
             message, details = str(exc.detail), {}
-        return _json(exc.status_code, _envelope(code, message, details))
+        headers = {}
+        if exc.status_code == 429 and "retry_after" in details:
+            headers["Retry-After"] = str(details["retry_after"])
+        return _json(exc.status_code, _envelope(code, message, details), headers)
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
@@ -227,9 +219,9 @@ def install_error_handlers(app: FastAPI) -> None:
         return _json(500, _envelope("INTERNAL_ERROR", "Unexpected server error", {}))
 
 
-def _json(status: int, payload: dict):
+def _json(status: int, payload: dict, headers: dict | None = None):
     from fastapi.responses import JSONResponse
-    return JSONResponse(status_code=status, content=payload)
+    return JSONResponse(status_code=status, content=payload, headers=headers)
 
 
 # ------------------------------------------------------- triage engine: text + rules (§9.2)
@@ -699,6 +691,7 @@ async def _sim_loop() -> None:  # §9.5 pt.5: 30 s deterministic tick
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     clinic._seed()  # deterministic demo history (R-08): patients, visits, bills
+    ses.init_db()  # shared session registry (idempotent)
     await amb.seed_demo_ambulances()
     tasks = [asyncio.create_task(_sweeper()), asyncio.create_task(_sim_loop())]
     log.info("app | started | version=%s ttl=%s ollama=%s", VERSION, LOCK_TTL_SECONDS,
@@ -755,14 +748,27 @@ async def sos_dispatch(req: DispatchRequest):
 
 
 @app.post("/api/auth/login")
-async def auth_login(req: LoginRequest):
-    acct = hd.STAFF_ACCOUNTS.get(req.username)
-    if acct and hmac.compare_digest(acct["password_hash"], hd.pw_hash(req.password)):
-        log.info("auth | login | user=%s", req.username)
-        return {"token": _make_token(req.username), "username": req.username,
-                "display_name": acct["display_name"], "expires_in": AUTH_TTL_SECONDS}
-    log.warning("auth | login_failed | user=%s", req.username)
-    raise ApiError(401, "UNAUTHORIZED", "Invalid username or password")
+async def auth_login(request: Request, req: LoginRequest):
+    ip = request.client.host if request.client else "unknown"
+    for key, limit, window in (
+        (f"login:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW),
+        (f"login:acct:{req.username}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW),
+    ):
+        allowed, retry_after = rl.limiter().check(key, limit, window)
+        if not allowed:
+            raise ApiError(429, "RATE_LIMITED", "Too many login attempts",
+                           {"retry_after": retry_after})
+    if notifier.turnstile_enforced():
+        if not req.captcha_token or not notifier.verify_turnstile(req.captcha_token, ip):
+            raise ApiError(422, "CAPTCHA_REQUIRED", "CAPTCHA verification required")
+    try:
+        out = staff_auth.login(req.username, req.password)
+    except ValueError:
+        log.warning("auth | login_failed | user=%s", req.username)
+        raise ApiError(401, "UNAUTHORIZED", "Invalid username or password")
+    log.info("auth | login | user=%s", req.username)
+    return {"token": out["token"], "username": out["sub"],
+            "display_name": out["session"]["display_name"], "expires_in": out["expires_in"]}
 
 
 @app.get("/api/auth/me")
@@ -787,10 +793,17 @@ class PatientLogin(BaseModel):
     identifier: Optional[str] = None
     email: Optional[str] = None  # compat
     password: str
+    captcha_token: Optional[str] = None
 
 
 @app.post("/api/patient/signup")
-async def patient_signup(req: PatientSignup):
+async def patient_signup(request: Request, req: PatientSignup):
+    ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = rl.limiter().check(
+        f"signup:ip:{ip}", rl.SIGNUP_LIMIT, rl.SIGNUP_WINDOW)
+    if not allowed:
+        raise ApiError(429, "RATE_LIMITED", "Too many signup attempts",
+                       {"retry_after": retry_after})
     try:
         return pat.signup(req.email, req.password, req.name, req.phone, req.age, req.gender)
     except ValueError as exc:
@@ -798,17 +811,188 @@ async def patient_signup(req: PatientSignup):
 
 
 @app.post("/api/patient/login")
-async def patient_login(req: PatientLogin):
+async def patient_login(request: Request, req: PatientLogin):
+    ip = request.client.host if request.client else "unknown"
+    ident = req.identifier or req.email or ""
+    for key, limit, window in (
+        (f"login:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW),
+        (f"login:acct:{ident}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW),
+    ):
+        allowed, retry_after = rl.limiter().check(key, limit, window)
+        if not allowed:
+            raise ApiError(429, "RATE_LIMITED", "Too many login attempts",
+                           {"retry_after": retry_after})
+    if notifier.turnstile_enforced():
+        if not req.captcha_token or not notifier.verify_turnstile(req.captcha_token, ip):
+            raise ApiError(422, "CAPTCHA_REQUIRED", "CAPTCHA verification required")
     try:
-        ident = req.identifier or req.email or ""
         return pat.login(ident, req.password)
     except ValueError as exc:
         raise ApiError(401, "UNAUTHORIZED", str(exc))
 
 
+# ------------------------------------------------- email verification & password reset
+class SendVerification(BaseModel):
+    email: str
+
+
+class VerifyEmail(BaseModel):
+    email: str
+    code: str
+
+
+class ForgotPassword(BaseModel):
+    email: str
+
+
+class ResetPassword(BaseModel):
+    code: str
+    new_password: str
+
+
+class SendOTP(BaseModel):
+    phone: str
+
+
+class VerifyOTP(BaseModel):
+    phone: str
+    code: str
+
+
+@app.post("/api/auth/send-verification")
+async def auth_send_verification(request: Request, req: SendVerification):
+    ip = request.client.host if request.client else "unknown"
+    email = (req.email or "").strip().lower()
+    for key, limit, window in (
+        (f"send-verification:ip:{ip}", rl.FORGOT_LIMIT, rl.FORGOT_WINDOW),
+        (f"send-verification:acct:{email}", rl.FORGOT_LIMIT, rl.FORGOT_WINDOW),
+    ):
+        allowed, retry_after = rl.limiter().check(key, limit, window)
+        if not allowed:
+            raise ApiError(429, "RATE_LIMITED", "Too many verification attempts",
+                           {"retry_after": retry_after})
+    try:
+        pat.send_email_verification(email)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    return {"sent": True}
+
+
+@app.post("/api/auth/verify-email")
+async def auth_verify_email(request: Request, req: VerifyEmail):
+    ip = request.client.host if request.client else "unknown"
+    email = (req.email or "").strip().lower()
+    allowed, retry_after = rl.limiter().check(
+        f"verify-email:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW)
+    if not allowed:
+        raise ApiError(429, "RATE_LIMITED", "Too many verification attempts",
+                       {"retry_after": retry_after})
+    try:
+        pat.verify_email(email, req.code)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    return {"verified": True}
+
+
+@app.post("/api/auth/forgot-password")
+async def auth_forgot_password(request: Request, req: ForgotPassword):
+    ip = request.client.host if request.client else "unknown"
+    email = (req.email or "").strip().lower()
+    allowed, retry_after = rl.limiter().check(
+        f"forgot-password:ip:{ip}", rl.FORGOT_LIMIT, rl.FORGOT_WINDOW)
+    if not allowed:
+        raise ApiError(429, "RATE_LIMITED", "Too many reset requests",
+                       {"retry_after": retry_after})
+    # Always returns success — never reveals whether an account exists.
+    pat.request_password_reset(email)
+    return {"sent": True}
+
+
+@app.post("/api/auth/reset-password")
+async def auth_reset_password(request: Request, req: ResetPassword):
+    ip = request.client.host if request.client else "unknown"
+    allowed, retry_after = rl.limiter().check(
+        f"reset-password:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW)
+    if not allowed:
+        raise ApiError(429, "RATE_LIMITED", "Too many reset attempts",
+                       {"retry_after": retry_after})
+    try:
+        email = pat.consume_password_reset(req.code, req.new_password)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    log.info("auth | password_reset | user=%s", email)
+    return {"reset": True}
+
+
+# ------------------------------------------------- session revocation / logout
+@app.post("/api/auth/logout")
+async def auth_logout(creds: dict = Depends(require_staff_or_patient)):
+    """Revoke the current session only."""
+    jti = creds.get("jti")
+    role = creds.get("role")
+    sub = creds.get("sub")
+    if jti:
+        ses.revoke_session(jti)
+    return {"revoked": True}
+
+
+@app.post("/api/auth/logout-all")
+async def auth_logout_all(creds: dict = Depends(require_staff_or_patient)):
+    """Revoke every session for the authenticated identity, including current."""
+    role = creds.get("role")
+    sub = creds.get("sub")
+    jti = creds.get("jti")
+    count = ses.revoke_all(sub, role)
+    return {"revoked": count, "note": "log in again on each device"}
+
+
+@app.get("/api/auth/sessions")
+async def auth_sessions_list(creds: dict = Depends(require_staff_or_patient)):
+    """List active sessions for the 'logout from all devices' UI."""
+    role = creds.get("role")
+    sub = creds.get("sub")
+    return {"sessions": ses.list_sessions(sub, role)}
+
+
+# ------------------------------------------------- phone OTP
+@app.post("/api/auth/send-otp")
+async def auth_send_otp(request: Request, req: SendOTP):
+    ip = request.client.host if request.client else "unknown"
+    phone = (req.phone or "").strip()
+    for key, limit, window in (
+        (f"send-otp:ip:{ip}", rl.OTP_SEND_LIMIT, rl.OTP_SEND_WINDOW),
+        (f"send-otp:phone:{phone}", rl.OTP_SEND_LIMIT, rl.OTP_SEND_WINDOW),
+    ):
+        allowed, retry_after = rl.limiter().check(key, limit, window)
+        if not allowed:
+            raise ApiError(429, "RATE_LIMITED", "Too many OTP requests",
+                           {"retry_after": retry_after})
+    try:
+        pat.send_otp(phone)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    return {"sent": True}
+
+
+@app.post("/api/auth/verify-otp")
+async def auth_verify_otp(request: Request, req: VerifyOTP):
+    ip = request.client.host if request.client else "unknown"
+    phone = (req.phone or "").strip()
+    allowed, retry_after = rl.limiter().check(
+        f"verify-otp:ip:{ip}", rl.LOGIN_LIMIT, rl.LOGIN_WINDOW)
+    if not allowed:
+        raise ApiError(429, "RATE_LIMITED", "Too many OTP verification attempts",
+                       {"retry_after": retry_after})
+    try:
+        pat.verify_otp(phone)
+    except ValueError as exc:
+        raise ApiError(400, "VALIDATION_ERROR", str(exc))
+    return {"verified": True}
+
+
 @app.get("/api/patient/me")
 async def patient_me(token_data: dict = Depends(require_patient)):
-    rec = pat.patient_from_token_from_data(token_data) if hasattr(pat, 'patient_from_token_from_data') else pat.get_patient_by_email(token_data.get("sub", ""))
+    rec = pat.get_patient_by_email(token_data.get("sub", ""))
     if rec is None:
         raise ApiError(401, "UNAUTHORIZED", "Patient session invalid")
     return {**pat._public(rec), "expires_at": token_data.get("exp")}

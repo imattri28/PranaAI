@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 import main as app_module  # noqa: E402
+import patient_auth as pat  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -234,7 +235,9 @@ def test_patient_signup_and_login(client):
     r = client.post("/api/patient/login", json={"email": "ravi@prana.ai", "password": "WrongPass"})
     assert r.status_code == 401
 
-    # me endpoint
+    # verify email (bypass mock email), then me endpoint
+    if "ravi@prana.ai" in pat.CREDENTIALS:
+        pat.CREDENTIALS["ravi@prana.ai"]["email_verified"] = 1
     r = client.get("/api/patient/me", headers=_auth(tok))
     assert r.status_code == 200, r.text
     assert r.json()["email"] == "ravi@prana.ai"
@@ -245,6 +248,9 @@ def _patient_token(client, email, password, name, phone="9876543210"):
         "email": email, "password": password, "name": name,
         "phone": phone, "age": 30, "gender": "male",
     })
+    # Auto-verify email for test (bypass mock email delivery)
+    if email in pat.CREDENTIALS:
+        pat.CREDENTIALS[email]["email_verified"] = 1
     r = client.post("/api/patient/login", json={"email": email, "password": password})
     assert r.status_code == 200, r.text
     return r.json()["token"]
