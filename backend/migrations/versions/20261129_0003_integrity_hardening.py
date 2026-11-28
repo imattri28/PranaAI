@@ -6,10 +6,7 @@ Create Date: 2026-11-29 01:28:49.578887
 """
 from __future__ import annotations
 
-import sqlalchemy as sa
-import geoalchemy2
 from alembic import op
-
 
 revision = '0003'
 down_revision = '0002'
