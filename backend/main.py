@@ -715,7 +715,10 @@ async def lifespan(app: FastAPI):
 
 # ----------------------------------------------------------------------------------- app
 
-app = FastAPI(title="Prana AI", version=VERSION, lifespan=lifespan)
+_public_docs = os.getenv("PRANA_ENV", "development") not in ("staging", "production")
+app = FastAPI(title="Prana AI", version=VERSION, lifespan=lifespan,  # interactive docs only outside production
+              docs_url="/docs" if _public_docs else None, redoc_url="/redoc" if _public_docs else None,
+              openapi_url="/openapi.json" if _public_docs else None)
 # CORS origins: must be explicitly configured. Production requires CORS_ORIGINS set.
 # Development may use localhost defaults; wildcard ("*") is never allowed in production.
 _cors_origins_str = os.getenv("CORS_ORIGINS", None)

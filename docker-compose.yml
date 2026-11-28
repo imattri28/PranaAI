@@ -10,6 +10,7 @@ x-platform-env: &platform-env
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
   LOG_JSON: ${LOG_JSON:-true}
+  PRANA_TRUST_PROXY: "true"          # the API sits behind the prana-frontend nginx proxy
 
 services:
   # --- Data stores (platform v1) -----------------------------------------------------
@@ -88,7 +89,7 @@ services:
       - prana-data:/data
       - ./backend:/app
     # Development: apply migrations, then serve with auto-reload (the image CMD does the same without --reload).
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers"]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 10s

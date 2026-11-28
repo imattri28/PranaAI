@@ -23,8 +23,9 @@ export function time(iso: string | null | undefined): string {
 /** "ICU_BED" -> "ICU bed" for codes without a catalogue name at hand. */
 export function humanize(code: string | null | undefined): string {
   if (!code) return '';
-  const s = code.replace(/_/g, ' ').toLowerCase();
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(/\b(icu|nicu|picu|hdu|ct|mri|ent|opd|hmis|csv|api)\b/g, (m) => m.toUpperCase());
+  const s = code.replace(/_/g, ' ').toLowerCase()
+    .replace(/\b(icu|nicu|picu|hdu|ct|mri|ent|opd|hmis|csv|api)\b/g, (m) => m.toUpperCase());
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 export function pct(n: number | null | undefined): string {

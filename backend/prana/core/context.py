@@ -19,6 +19,12 @@ _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 log = logging.getLogger("prana.http")
 
 
+def _trust_proxy() -> bool:
+    from .config import get_settings
+
+    return get_settings().trust_proxy
+
+
 def current_request_id() -> str | None:
     return _request_id.get()
 
@@ -40,10 +46,14 @@ class RequestContextMiddleware:
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
         incoming = headers.get("x-request-id", "")
         rid = incoming if _SAFE_ID.match(incoming) else uuid.uuid4().hex
-        # Trust X-Forwarded-For only from the reverse proxy hop (first entry is the client).
-        fwd = headers.get("x-forwarded-for", "").split(",")[0].strip()
+        # X-Forwarded-For is client-controlled except for the entry appended by OUR proxy (the right-most one).
+        # It is honoured only when PRANA_TRUST_PROXY=true (API reachable solely through nginx).
         client = scope.get("client")
-        ip = fwd or (client[0] if client else "unknown")
+        ip = client[0] if client else "unknown"
+        if _trust_proxy():
+            hops = [h.strip() for h in headers.get("x-forwarded-for", "").split(",") if h.strip()]
+            if hops:
+                ip = hops[-1]
         t_rid, t_ip = _request_id.set(rid), _client_ip.set(ip)
         start = time.perf_counter()
         status_holder = {"status": 0}

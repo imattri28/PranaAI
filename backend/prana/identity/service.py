@@ -222,8 +222,10 @@ def complete_mfa_login(db: Session, challenge: str, code: str, *, user_agent: st
     if user is None or user.status != "ACTIVE" or not user.mfa_enabled or not user.mfa_secret_enc:
         raise NotAuthenticated("The sign-in session expired. Please sign in again.", code="MFA_CHALLENGE_INVALID")
     secret = decrypt_field(user.mfa_secret_enc)
-    if not secret or not verify_totp(secret, code):
-        raise NotAuthenticated("Incorrect authentication code", code="MFA_CODE_INVALID")
+    step = verify_totp(secret, code, user.mfa_last_step) if secret else None
+    if step is None:
+        raise NotAuthenticated("Incorrect or already used authentication code", code="MFA_CODE_INVALID")
+    user.mfa_last_step = step
     user.last_login_at = utcnow()
     tokens = _issue(db, user, mfa_verified=True, user_agent=user_agent)
     audit.record(db, action="user.login", entity_type="user", entity_id=user.id,
@@ -249,9 +251,10 @@ def activate_mfa(db: Session, principal: Principal, code: str, *, user_agent: st
     secret = decrypt_field(user.mfa_secret_enc or "")
     if user.mfa_enabled or not secret:
         raise Conflict("Start enrolment first", code="MFA_NOT_PENDING")
-    if not verify_totp(secret, code):
+    step = verify_totp(secret, code)
+    if step is None:
         raise ValidationFailed("Incorrect authentication code", code="MFA_CODE_INVALID")
-    user.mfa_enabled = True
+    user.mfa_enabled, user.mfa_last_step = True, step
     # Existing sessions were not MFA-verified: revoke them and issue a fresh verified session.
     db.execute(update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
                .values(revoked_at=utcnow()))

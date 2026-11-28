@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from ..core.db import Base, Timestamps, UUIDPk
 
-INTEGRATION_SCOPES = ("resources:write", "services:write", "doctors:write", "schedules:write", "resources:read")
+INTEGRATION_SCOPES = ("resources:write", "resources:read", "services:write")
 
 
 class IntegrationClient(Base, UUIDPk, Timestamps):

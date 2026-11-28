@@ -108,6 +108,11 @@ def integration_principal(
     now = utcnow()
     if client.status != "ACTIVE" or (client.expires_at and client.expires_at <= now):
         raise NotAuthenticated("This integration key has been revoked or has expired", code="API_KEY_REVOKED")
+    from ..hospitals.models import Hospital
+
+    hospital = db.get(Hospital, client.hospital_id)
+    if hospital is None or hospital.verification_status in ("SUSPENDED", "REJECTED") or not hospital.is_active:
+        raise PermissionDenied("This hospital is not currently allowed to submit data", code="HOSPITAL_NOT_ACTIVE")
     client.last_used_at = now
     return Principal(user_id=None, kind="INTEGRATION", display_name=client.name,
                      integration_client_id=client.id, integration_hospital_id=client.hospital_id,

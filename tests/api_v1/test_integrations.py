@@ -234,3 +234,14 @@ def test_outbox_dispatch_publishes_exactly_once(client, factory, db):
     n1, n2, msg = asyncio.run(run())
     assert (n1, n2) == (1, 0)
     assert msg["topic"] == "resource.updated" and msg["payload"]["available"] == 3
+
+
+def test_suspended_hospital_keys_stop_working(client, factory, db):
+    h = factory.hospital()
+    admin = factory.user(Role.HOSPITAL_ADMIN, hospital=h)
+    hdr = {"X-Api-Key": _key(client, admin, h.id)["api_key"]}
+    assert client.get("/api/v1/integrations/me", headers=hdr).status_code == 200
+    h.verification_status = "SUSPENDED"
+    db.commit()
+    r = client.post("/api/v1/integrations/resource-events", headers=hdr, json={"events": [_event()]})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "HOSPITAL_NOT_ACTIVE"

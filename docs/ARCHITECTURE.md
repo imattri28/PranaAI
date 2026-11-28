@@ -128,8 +128,8 @@ is down. The worker additionally emits `resource.stale` alerts.
 - **Tokens:** 15-min JWT access token (HS256, `aud=prana-api`) + rotating opaque refresh token (hashed in DB,
   family-based reuse detection). The refresh token is set as an `HttpOnly; SameSite=Strict` cookie scoped to
   `/api/v1/auth`; refresh additionally requires the `X-Prana-CSRF` header (double-submit) — CSRF-safe.
-- **Integrations:** `prk_<prefix>_<secret>` keys, SHA-256 hashed, scoped (`resources:write`, `doctors:write`,
-  `schedules:write`, `services:write`), bound to one hospital, revocable, `last_used_at` tracked.
+- **Integrations:** `prk_<prefix>_<secret>` keys, SHA-256 hashed, scoped (`resources:write`, `resources:read`,
+  `services:write`), bound to one hospital, revocable, `last_used_at` tracked.
 - **RBAC:** roles map to permission sets in code (`prana/core/rbac.py`); role assignments carry scope
   (`hospital_id`, `district_id`, `state_code`). Every hospital-owned query is filtered by the principal's scope.
 

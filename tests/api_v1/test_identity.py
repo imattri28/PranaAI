@@ -220,3 +220,32 @@ def test_platform_admin_manages_authorities_and_reads_audit(client, factory):
     patient = factory.patient()
     assert client.get("/api/v1/admin/users", headers=patient.headers).status_code == 403
     assert client.get("/api/v1/admin/audit", headers=patient.headers).status_code == 403
+
+
+def test_totp_code_cannot_be_replayed(client, factory):
+    actor = factory.user(Role.PLATFORM_ADMIN, mfa=True)  # factory already consumed the current code once
+    code = pyotp.TOTP(actor.totp_secret).now()
+    challenge = client.post("/api/v1/auth/login", json={"email": actor.email, "password": PASSWORD}).json()["mfa_token"]
+    r = client.post("/api/v1/auth/mfa/verify", json={"mfa_token": challenge, "code": code})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "MFA_CODE_INVALID"
+
+
+def test_forwarded_for_ignored_unless_proxy_trusted(client, monkeypatch):
+    from prana.core.config import get_settings
+    from prana.core import context
+
+    seen = {}
+    real = context.current_client_ip
+
+    def spy():
+        seen["ip"] = real()
+        return seen["ip"]
+
+    monkeypatch.setattr("prana.identity.router.current_client_ip", spy)
+    client.post("/api/v1/auth/login", json={"email": "a@example.com", "password": "x"},
+                headers={"X-Forwarded-For": "6.6.6.6"})
+    assert seen["ip"] != "6.6.6.6"
+    monkeypatch.setattr(get_settings(), "trust_proxy", True)
+    client.post("/api/v1/auth/login", json={"email": "a@example.com", "password": "x"},
+                headers={"X-Forwarded-For": "6.6.6.6, 10.1.2.3"})
+    assert seen["ip"] == "10.1.2.3"  # right-most hop is the one our proxy appended

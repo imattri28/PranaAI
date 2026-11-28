@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     csv_max_rows: int = 5000
 
     cors_origins: str = Field("", alias="CORS_ORIGINS")
+    trust_proxy: bool = Field(False, alias="PRANA_TRUST_PROXY")
     public_app_url: str = Field("http://localhost:3000", alias="PUBLIC_APP_URL")
     inline_dispatch: bool | None = Field(None, alias="PRANA_INLINE_DISPATCH")
 
