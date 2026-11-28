@@ -63,7 +63,7 @@ services:
     build: ./backend
     container_name: prana-backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"         # API docs at http://localhost:8000/docs (dev only; the web app uses the nginx proxy)
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,9 +87,10 @@ services:
     volumes:
       - prana-data:/data
       - ./backend:/app
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    # Development: apply migrations, then serve with auto-reload (the image CMD does the same without --reload).
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 10s
       timeout: 5s
       retries: 10

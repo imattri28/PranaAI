@@ -1,25 +1,15 @@
-# Stage 1: Build the React + Vite application
+# Stage 1: build the React + Vite application
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+RUN npm run typecheck && npm run build
 
-# Stage 2: Serve production bundle with Nginx
-FROM nginx:alpine
+# Stage 2: serve with nginx (static SPA + reverse proxy for /api, /ws and SSE)
+FROM nginx:1.27-alpine
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-# Copy PWA files directly from build context (available during build)
 COPY manifest.webmanifest sw.js icon-192.png icon-512.png /usr/share/nginx/html/
-RUN printf '%s\n' \
-  'server {' \
-  '  listen 80;' \
-  '  server_name _;' \
-  '  root /usr/share/nginx/html;' \
-  '  index index.html;' \
-  '  location / {' \
-  '    try_files $uri $uri/ /index.html;' \
-  '  }' \
-  '}' > /etc/nginx/conf.d/default.conf
 RUN sed -i 's/^types {$/types {\n    application\/manifest+json webmanifest;/' /etc/nginx/mime.types
 EXPOSE 80
