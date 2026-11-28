@@ -13,6 +13,17 @@ Each phase ends with a working application, green tests, and updated docs.
 | **6. Security & deployment** | Threat model, CI (lint, tests, dependency audit), backups & restore script, production config validation, deployment guide | CI green; restore drill documented |
 | **7. Advanced** | ABDM sandbox (HFR/HPR/ABHA), FHIR adapters, HMIS connectors, Hindi/Urdu, validated AI features | Only after authorisation & clinical/legal review |
 
+## Status (2026-11-29)
+
+| Phase | Status |
+|---|---|
+| 0–5 | **Built and tested** — legacy fixes, platform foundation, hospital management, integration gateway (API, CSV, reference agent, SSE), patient platform, command centre, all five web interfaces |
+| 6 | **Largely done** — CI workflow, threat model, metrics + alerts, backup/restore drill, production config guard. Open: CI has not yet run on GitHub (branch not pushed); MSG91/SMTP need live credentials; PostgreSQL RLS; MFA recovery flow |
+| 7 | Not started — requires authorisation, clinical and legal review |
+
+Next engineering priorities: browser end-to-end tests (Playwright) for the main journeys, Hindi localisation,
+retention jobs (DATABASE.md §5) after legal review, migrating the remaining legacy `/api/*` endpoints.
+
 ## Technical risk register
 
 | # | Risk | Impact | Mitigation |
