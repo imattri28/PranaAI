@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..audit import service as audit
 from ..core.errors import AppError, Conflict, NotFound, ValidationFailed
 from ..core.events import emit
+from ..core.metrics import RESOURCE_UPDATES
 from ..core.rbac import Principal
 from ..core.security import utcnow
 from ..hospitals.models import Hospital
@@ -47,6 +48,9 @@ class UpdateResult:
     status: str  # APPLIED | DUPLICATE | OUTDATED
     inventory: ResourceInventory
     event_id: uuid.UUID
+
+    def __post_init__(self) -> None:
+        RESOURCE_UPDATES.labels(self.status, self.inventory.source or "UNKNOWN").inc()
 
 
 # ------------------------------------------------------------------ freshness & status
@@ -145,6 +149,7 @@ def record_rejection(db: Session, hospital_id: uuid.UUID, u: CanonicalUpdate, so
                      error: AppError) -> None:
     """Persist a rejected update for sync logs (separate transaction from the failed attempt)."""
     db.rollback()
+    RESOURCE_UPDATES.labels("REJECTED", source).inc()
     _log_event(db, hospital_id, u, source, source_ref, "REJECTED", error=error)
     db.commit()
 

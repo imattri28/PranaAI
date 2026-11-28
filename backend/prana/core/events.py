@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
+from .metrics import OUTBOX_PUBLISHED
 from .security import utcnow
 
 log = logging.getLogger("prana.events")
@@ -102,6 +103,7 @@ def dispatch_pending(db: Session, batch: int = 200) -> int:
             publish(to_message(row))
             row.published_at = utcnow()
             published += 1
+            OUTBOX_PUBLISHED.inc()
         except Exception as exc:  # keep the row for retry; record why
             row.attempts += 1
             row.last_error = f"{exc.__class__.__name__}: {exc}"[:500]

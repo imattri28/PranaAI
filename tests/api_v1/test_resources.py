@@ -229,3 +229,13 @@ def test_resource_change_written_to_outbox(client, factory, db):
     row = db.execute(text("SELECT topic, hospital_id, district_id, payload FROM outbox_events")).one()
     assert row.topic == "resource.updated" and row.hospital_id == h.id and row.district_id == h.district_id
     assert row.payload["available"] == 3
+
+
+def test_metrics_use_route_templates(client, factory):
+    h = factory.hospital()
+    staff = factory.user(Role.HOSPITAL_STAFF, hospital=h)
+    _put(client, staff, h.id)
+    body = client.get("/api/v1/metrics").text
+    assert 'route="/api/v1/hospitals/{hospital_id}/resources/{resource_code}"' in body
+    assert str(h.id) not in body  # no high-cardinality ids in labels
+    assert 'prana_resource_updates_total{source="PORTAL",status="APPLIED"}' in body

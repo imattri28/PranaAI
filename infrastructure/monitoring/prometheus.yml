@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: prana-api
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["prana-backend:8000"]
+rule_files: ["/etc/prometheus/alerts.yml"]

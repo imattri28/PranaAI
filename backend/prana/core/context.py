@@ -10,6 +10,8 @@ from contextvars import ContextVar
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from .metrics import HTTP_LATENCY, HTTP_REQUESTS
+
 _request_id: ContextVar[str | None] = ContextVar("prana_request_id", default=None)
 _client_ip: ContextVar[str | None] = ContextVar("prana_client_ip", default=None)
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -56,6 +58,11 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, _send)
         finally:
+            if scope["type"] == "http" and scope.get("path", "").startswith("/api"):
+                route = getattr(scope.get("route"), "path", "unmatched")  # template, e.g. /api/v1/hospitals/{id}
+                elapsed = time.perf_counter() - start
+                HTTP_REQUESTS.labels(scope.get("method"), route, str(status_holder["status"])).inc()
+                HTTP_LATENCY.labels(scope.get("method"), route).observe(elapsed)
             if scope["type"] == "http" and scope.get("path", "").startswith("/api/v1"):
                 log.info("request", extra={
                     "method": scope.get("method"), "path": scope.get("path"),

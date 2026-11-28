@@ -19,6 +19,7 @@ from ..audit import service as audit
 from ..core.config import get_settings
 from ..core.errors import Conflict, NotFound, ValidationFailed
 from ..core.events import emit
+from ..core.metrics import REFERRAL_TRANSITIONS
 from ..core.rbac import Perm, Principal, Role
 from ..core.security import utcnow
 from ..hospitals.models import Hospital, Specialty
@@ -39,6 +40,7 @@ def _reference() -> str:
 
 def _event(db: Session, r: ReferralRequest, from_status: str | None, to_status: str, actor: str,
            note: str | None = None) -> None:
+    REFERRAL_TRANSITIONS.labels(to_status).inc()
     db.add(ReferralEvent(referral_id=r.id, from_status=from_status, to_status=to_status, actor=actor, note=note))
 
 
