@@ -395,7 +395,9 @@ def consume_password_reset(code: str, new_password: str) -> str:
             _sqlite_conn.execute(
                 "UPDATE patient_auth SET password_hash=?, reset_code_hash=NULL, "
                 "reset_expires=NULL WHERE email=?",
-                (new_hash, target_email))
+                (encode_hash(salt, new_hash), target_email))
+            if target_email in CREDENTIALS:
+                CREDENTIALS[target_email]["password_hash"] = encode_hash(salt, new_hash)
             _sqlite_conn.commit()
     else:
         now_iso = _now_iso()
@@ -410,7 +412,7 @@ def consume_password_reset(code: str, new_password: str) -> str:
             raise ValueError("Invalid or expired reset code")
         if target_email in CREDENTIALS:
             salt, new_hash = hash_password(new_password)
-            CREDENTIALS[target_email]["password_hash"] = new_hash
+            CREDENTIALS[target_email]["password_hash"] = encode_hash(salt, new_hash)
     # Revoke all sessions for the identity after a successful reset.
     ses.revoke_all(target_email, "patient")
     return target_email
@@ -476,6 +478,7 @@ def _otp_create(phone: str, channel: str, code: str) -> None:
             _sqlite_conn.commit()
     _CODE_STORE[f"otp:{phone}:{channel}"] = {"hash": code_hash, "expires": expires,
                                              "used": False, "attempts": 0,
+                                             "max_attempts": OTP_MAX_ATTEMPTS,
                                              "resend_count": 1, "last_resend_at": now_iso}
 
 
@@ -541,7 +544,7 @@ def verify_otp(phone: str, code: str) -> None:
         entry = _CODE_STORE.get(f"otp:{phone}:sms")
         if not entry or entry["used"] or entry["expires"] <= now_iso:
             raise ValueError("No active OTP for this phone")
-        if entry["attempts"] >= entry["max_attempts"]:
+        if entry["attempts"] >= entry.get("max_attempts", OTP_MAX_ATTEMPTS):
             entry["used"] = True
             raise ValueError("OTP verification attempts exhausted")
         if not hmac.compare_digest(entry["hash"], _code_hmac(code)):

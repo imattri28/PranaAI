@@ -1003,7 +1003,7 @@ async def auth_verify_otp(request: Request, req: VerifyOTP):
             raise ApiError(429, "RATE_LIMITED", "Too many OTP verification attempts",
                            {"retry_after": retry_after})
     try:
-        pat.verify_otp(phone)
+        pat.verify_otp(phone, req.code)
     except ValueError as exc:
         raise ApiError(400, "VALIDATION_ERROR", str(exc))
     return {"verified": True}

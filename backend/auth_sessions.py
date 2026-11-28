@@ -164,7 +164,10 @@ def verify_session(token: str, role: str) -> Optional[dict]:
         return payload
     rec = _get(jti)
     if rec is None:
-        # signed but no session record (DB wiped / DB-less mode without _put) -> legacy
+        # Signed but no session record (DB wiped / DB-less mode without _put).
+        # Treat as legacy, but only within the migration window — never indefinitely.
+        if now > int(sec.LEGACY_MIGRATION_CUTOFF):
+            return None
         payload["legacy"] = True
         return payload
     if rec["revoked"]:

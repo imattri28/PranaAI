@@ -5,6 +5,7 @@ Phase 2: Real-time ambulance tracking with WebSocket updates and hospital geofen
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import secrets
 import time
