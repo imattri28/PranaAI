@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Clock, PhoneCall, XCircle, Navigation, ShieldAlert } from 'lucide-react';
-import { API, fetchJSON } from '../api';
+import { API, fetchJSON, authHeaders } from '../api';
 
 export default function ActiveBedLock({ lock, onRelease, onExpired }) {
   const [timeLeft, setTimeLeft] = useState('15:00');
@@ -30,7 +30,10 @@ export default function ActiveBedLock({ lock, onRelease, onExpired }) {
     setReleasing(true);
     try {
       if (lock.lock_id) {
-        await fetchJSON(`${API}/api/locks/${lock.lock_id}/release`, { method: 'POST' }).catch(() => {});
+        await fetchJSON(`${API}/api/locks/${lock.lock_id}/release`, {
+          method: 'POST',
+          headers: { ...authHeaders(localStorage.getItem('prana_patient_token')), ...(lock.release_token ? { 'X-Lock-Release-Token': lock.release_token } : {}) },
+        }).catch(() => {});
       }
       onRelease?.();
     } catch {

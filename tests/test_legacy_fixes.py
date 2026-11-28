@@ -105,3 +105,28 @@ def test_signed_token_without_session_rejected_after_cutoff(monkeypatch):
     ses._MEM.clear()  # simulate the session record disappearing
     monkeypatch.setattr(sec, "LEGACY_MIGRATION_CUTOFF", 0)
     assert ses.verify_session(token, "patient") is None
+
+
+def test_lock_release_requires_staff_owner_or_capability(client):
+    r = client.post("/api/sos/dispatch", json={
+        "hospital_id": "H-KATRA-NSH", "patient": {"name": "Anon", "age": 50, "sex": "M"},
+        "triage": {"esi_level": 1, "mode": "RED", "required_infrastructure": ["icu_bed"]},
+        "origin": {"lat": 32.99, "lon": 74.93}, "eta_min": 12})
+    assert r.status_code == 201, r.text
+    lock = r.json()
+    assert lock["release_token"]
+    assert client.post(f"/api/locks/{lock['lock_id']}/release").status_code == 401
+    assert client.post(f"/api/locks/{lock['lock_id']}/release", headers={"X-Lock-Release-Token": "0" * 32}
+                       ).status_code == 401
+    ok = client.post(f"/api/locks/{lock['lock_id']}/release", headers={"X-Lock-Release-Token": lock["release_token"]})
+    assert ok.status_code == 200 and ok.json()["status"] == "RELEASED"
+
+
+def test_active_locks_and_er_socket_require_staff(client):
+    assert client.get("/api/locks/active").status_code == 401
+    import pytest as _pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    with _pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws/hospital/H-KATRA-NSH") as ws:
+            ws.receive_json()

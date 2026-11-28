@@ -626,7 +626,14 @@ async def _create_lock(hospital_id: str, patient: DispatchPatient, triage: Dispa
                  lock.lock_id, hospital_id, LOCK_TTL_SECONDS, delivered)
         return {"lock_id": lock.lock_id, "hospital_id": hospital_id, "status": "HELD",
                 "created_at": lock.created_at, "expires_at": lock.expires_at,
-                "ttl_seconds": LOCK_TTL_SECONDS, "sos_delivered_to_dashboards": delivered}
+                "ttl_seconds": LOCK_TTL_SECONDS, "sos_delivered_to_dashboards": delivered,
+                "release_token": _lock_release_token(lock.lock_id)}
+
+
+def _lock_release_token(lock_id: str) -> str:
+    """Capability token so a login-free patient can release only the lock they created."""
+    key = hashlib.sha256(("lock-release:" + sec.AUTH_SECRET).encode()).digest()
+    return hmac.new(key, lock_id.encode(), hashlib.sha256).hexdigest()[:32]
 
 
 async def _finish_lock(lock_id: str, action: str) -> dict:
@@ -1052,7 +1059,18 @@ async def lock_confirm(lock_id: str, creds: dict = Depends(require_staff)):
 
 
 @app.post("/api/locks/{lock_id}/release")
-async def lock_release(lock_id: str):
+async def lock_release(lock_id: str, request: Request):
+    token = _token_from_request(request)
+    lock = hd.LOCKS.get(lock_id)
+    if lock is None:
+        raise ApiError(404, "NOT_FOUND", f"Unknown lock {lock_id}")
+    supplied = request.headers.get("x-lock-release-token", "")
+    staff = _staff_identity(token) is not None
+    patient = ses.verify_session(token, "patient") if token else None
+    owner = bool(patient and lock.patient_email and patient.get("sub") == lock.patient_email)
+    capability = bool(supplied) and hmac.compare_digest(supplied, _lock_release_token(lock_id))
+    if not (staff or owner or capability):
+        raise ApiError(401, "UNAUTHORIZED", "Only ER staff or the patient who requested this hold can release it")
     return await _finish_lock(lock_id, "release")
 
 
@@ -1064,7 +1082,7 @@ async def _list_locks_impl(hospital_id: Optional[str] = None):
 
 
 @app.get("/api/locks/active")
-async def list_locks_active(hospital_id: Optional[str] = None):
+async def list_locks_active(hospital_id: Optional[str] = None, _staff: dict = Depends(require_staff)):
     return await _list_locks_impl(hospital_id)
 
 
@@ -1567,7 +1585,7 @@ async def hospital_ws(ws: WebSocket, hospital_id: str):
         await ws.close(code=4404)
         return
     tok = ws.query_params.get("token", "")
-    if tok and _staff_identity(tok) is None:
+    if not tok or _staff_identity(tok) is None:  # SOS payloads include ABHA summaries: staff only
         await ws.close(code=4401)
         return
     await ws.accept()
