@@ -1,5 +1,7 @@
-export const API = `${window.location.protocol}//${window.location.hostname}:8000`;
-export const WS_BASE = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.hostname}:8000`;
+// Same-origin: the Vite dev server and the production nginx both proxy /api and /ws to the backend.
+// VITE_LEGACY_API_ORIGIN can point the legacy screens at a different backend if ever needed.
+export const API = import.meta.env.VITE_LEGACY_API_ORIGIN || '';
+export const WS_BASE = API ? API.replace(/^http/, 'ws') : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`;
 export const KATRA = [32.9910, 74.9320];
 
 export async function fetchJSON(url, opts = {}, timeout = 10000) {

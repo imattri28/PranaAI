@@ -1,29 +1,45 @@
 {
-  "name": "frontend",
+  "name": "prana-web",
   "version": "1.0.0",
   "type": "module",
-  "description": "",
-  "main": "sw.js",
+  "description": "Prana AI web application",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/leaflet": "1.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "autoprefixer": "^10.6.2",
+    "jsdom": "^25.0.1",
     "postcss": "^8.5.32",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.3.6"
+    "typescript": "5.7",
+    "vite": "^8.3.6",
+    "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@hookform/resolvers": "^3.10.0",
+    "@tanstack/react-query": "^5.108.4",
+    "clsx": "^2.1.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.70.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router-dom": "^7.18.7",
+    "recharts": "^2.15.4",
+    "zod": "^3.25.76"
   }
 }
