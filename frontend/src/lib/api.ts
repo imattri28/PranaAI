@@ -24,8 +24,13 @@ export class ApiError extends Error {
 
   /** Field-level validation messages keyed by field name, when the API provides them. */
   get fieldErrors(): Record<string, string> {
-    const fields = (this.details?.fields ?? {}) as Record<string, string>;
-    return fields;
+    const out: Record<string, string> = { ...((this.details?.fields ?? {}) as Record<string, string>) };
+    const errors = (this.details?.errors ?? []) as { loc?: (string | number)[]; msg?: string }[];
+    for (const e of errors) {
+      const field = e.loc?.filter((p) => typeof p === 'string' && p !== 'body').pop();
+      if (field && e.msg && !out[field as string]) out[field as string] = e.msg.replace(/^Value error, /, '');
+    }
+    return out;
   }
 }
 

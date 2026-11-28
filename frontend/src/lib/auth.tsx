@@ -84,7 +84,7 @@ export function RequireRole({ roles, loginPath, children }: { roles: Role[]; log
   const { user, ready, hasRole } = useAuth();
   const location = useLocation();
   if (!ready) return <FullPageSpinner label="Restoring your session" />;
-  if (!user) return <Navigate to={loginPath} replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to={loginPath} replace state={{ from: location.pathname + location.search }} />;
   if (!hasRole(...roles)) return <Navigate to={homeFor(user)} replace />;
   return <>{children}</>;
 }

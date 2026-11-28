@@ -5,6 +5,7 @@ import { useMyHospitals } from '@/lib/hooks';
 import type { Hospital, Role } from '@/lib/types';
 import { DemoBadge, EmptyState, ErrorState, FullPageSpinner, Badge } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { HOSPITAL_NAV, PortalLayout } from '@/app/layouts';
 
 interface HospitalCtx {
   hospital: Hospital;
@@ -65,4 +66,11 @@ export function HospitalSwitcher() {
 export function AdminOnly({ children }: { children: ReactNode }) {
   const { isAdmin } = useHospital();
   return isAdmin ? <>{children}</> : <Navigate to="/hospital" replace />;
+}
+
+/** Portal shell for the hospital: hides admin-only navigation from staff (the API enforces it regardless). */
+export function HospitalPortalLayout() {
+  const { isAdmin } = useHospital();
+  return <PortalLayout title="Hospital portal" nav={HOSPITAL_NAV.filter((n) => isAdmin || !n.adminOnly)}
+    headerExtra={<HospitalSwitcher />} />;
 }

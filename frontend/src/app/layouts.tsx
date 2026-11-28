@@ -149,7 +149,7 @@ export function CareLayout() {
 }
 
 // ---------------------------------------------------------------- portals (hospital / command / admin)
-export interface NavItem { to: string; label: string; Icon: typeof Gauge; end?: boolean }
+export interface NavItem { to: string; label: string; Icon: typeof Gauge; end?: boolean; adminOnly?: boolean }
 
 export const HOSPITAL_NAV: NavItem[] = [
   { to: '/hospital', label: 'Overview', Icon: LayoutDashboard, end: true },
@@ -159,10 +159,10 @@ export const HOSPITAL_NAV: NavItem[] = [
   { to: '/hospital/doctors', label: 'Doctors', Icon: Users },
   { to: '/hospital/schedules', label: 'Duty schedules', Icon: CalendarClock },
   { to: '/hospital/requests', label: 'Patient requests', Icon: Inbox },
-  { to: '/hospital/integrations', label: 'Integrations', Icon: PlugZap },
+  { to: '/hospital/integrations', label: 'Integrations', Icon: PlugZap, adminOnly: true },
   { to: '/hospital/history', label: 'Update history', Icon: History },
   { to: '/hospital/analytics', label: 'Analytics', Icon: Gauge },
-  { to: '/hospital/staff', label: 'Staff', Icon: Shield },
+  { to: '/hospital/staff', label: 'Staff', Icon: Shield, adminOnly: true },
   { to: '/hospital/profile', label: 'Hospital profile', Icon: Building2 },
 ];
 

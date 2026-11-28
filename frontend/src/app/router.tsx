@@ -2,8 +2,8 @@ import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { RequireRole } from '@/lib/auth';
 import { FullPageSpinner } from '@/components/ui';
-import { ADMIN_NAV, CareLayout, COMMAND_NAV, HOSPITAL_NAV, PortalLayout, PublicLayout } from './layouts';
-import { AdminOnly, HospitalProvider, HospitalSwitcher } from '@/features/hospital/context';
+import { ADMIN_NAV, CareLayout, COMMAND_NAV, PortalLayout, PublicLayout } from './layouts';
+import { AdminOnly, HospitalPortalLayout, HospitalProvider } from '@/features/hospital/context';
 import { RouteError } from './RouteError';
 
 const page = (loader: () => Promise<{ default: ComponentType }>) => {
@@ -66,7 +66,7 @@ export const router = createBrowserRouter([
         element: (
           <RequireRole roles={[...STAFF]} loginPath="/login">
             <HospitalProvider>
-              <PortalLayout title="Hospital portal" nav={HOSPITAL_NAV} headerExtra={<HospitalSwitcher />} />
+              <HospitalPortalLayout />
             </HospitalProvider>
           </RequireRole>
         ),

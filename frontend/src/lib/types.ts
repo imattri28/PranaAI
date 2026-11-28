@@ -86,6 +86,9 @@ export interface Hospital {
   is_synthetic: boolean;
   services: HospitalService[];
   registration_number?: string | null;
+  hfr_id?: string | null;
+  verified_at?: string | null;
+  is_active?: boolean;
   my_role?: Role;
   created_at?: string;
 }
@@ -123,6 +126,7 @@ export interface Shift {
   status: 'SCHEDULED' | 'CONFIRMED' | 'CANCELLED';
   source: string;
   confirmed_at: string | null;
+  confirmed_by?: string | null;
   notes: string | null;
 }
 
