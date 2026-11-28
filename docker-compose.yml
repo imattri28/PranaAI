@@ -1,23 +1,89 @@
+x-platform-env: &platform-env
+  PRANA_ENV: ${PRANA_ENV:-development}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-prana}:${POSTGRES_PASSWORD:-prana}@postgres:5432/${POSTGRES_DB:-prana}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-do-not-use-in-production-0000}
+  FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-}
+  OTP_PROVIDER: ${OTP_PROVIDER:-console}
+  SMS_PROVIDER: ${SMS_PROVIDER:-console}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
+  LOG_JSON: ${LOG_JSON:-true}
+
 services:
+  # --- Data stores (platform v1) -----------------------------------------------------
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: prana-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prana}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prana}
+      POSTGRES_DB: ${POSTGRES_DB:-prana}
+    ports:
+      - "127.0.0.1:5433:5432"          # host access for local dev/tests only (loopback)
+    volumes:
+      - prana-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prana} -d ${POSTGRES_DB:-prana}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: prana-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - prana-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  prana-worker:
+    build: ./backend
+    container_name: prana-worker
+    environment:
+      <<: *platform-env
+    command: ["python", "-m", "prana.worker"]
+    depends_on:
+      prana-backend:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    restart: unless-stopped
+
   prana-backend:
     build: ./backend
     container_name: prana-backend
     ports:
       - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
-      - ENABLE_YOLO=${ENABLE_YOLO:-true}      # set false to force HOG/heuristic
-      - OLLAMA_URL=                            # empty = deterministic triage only
-      - SEED=${SEED:-42}
-      - LOCK_TTL_SECONDS=${LOCK_TTL_SECONDS:-900}  # overridable for §16.3 expiry test
-      - PRANA_DB=/data/prana.db                # clinic records persist across restarts
-      # Demo defaults, documented in the README — override all three before real use:
-      - AUTH_SECRET=${AUTH_SECRET:-prana-demo-auth-secret-change-me}
-      - STAFF_PASSWORD=${STAFF_PASSWORD:-prana123}
-      # --- Phase 2 (all optional; each falls back to a deterministic path when unset) ---
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}     # empty = conversational triage falls back to rules
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-1.5-flash}
-      - OSRM_URL=${OSRM_URL:-}                 # empty = haversine routing; set to http://osrm:5000 for road routes
-      - CIRCLE_SECRET=${CIRCLE_SECRET:-prana-demo-circle-secret-change-me}
+      <<: *platform-env
+      ENABLE_YOLO: ${ENABLE_YOLO:-true}            # false forces HOG/heuristic vision
+      OLLAMA_URL: ""                               # empty = deterministic triage only
+      SEED: ${SEED:-42}
+      LOCK_TTL_SECONDS: ${LOCK_TTL_SECONDS:-900}
+      PRANA_DB: /data/prana.db                     # legacy clinic store (SQLite)
+      # Legacy v0 demo defaults — override before any real use:
+      AUTH_SECRET: ${AUTH_SECRET:-prana-demo-auth-secret-change-me}
+      PATIENT_SECRET: ${PATIENT_SECRET:-prana-demo-patient-secret-change-me}
+      STAFF_PASSWORD: ${STAFF_PASSWORD:-prana123}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+      OSRM_URL: ${OSRM_URL:-}
+      CIRCLE_SECRET: ${CIRCLE_SECRET:-prana-demo-circle-secret-change-me}
     volumes:
       - prana-data:/data
       - ./backend:/app
@@ -73,3 +139,5 @@ services:
 
 volumes:
   prana-data:
+  prana-pg:
+  prana-redis:

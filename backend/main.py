@@ -28,6 +28,8 @@ from pydantic import BaseModel, Field
 
 import hospital_data as hd
 import clinic
+from prana.app_setup import install_platform
+from prana.core.errors import v1_validation_handler
 import ml_predictor as mp
 import vision_crowd as vc
 import auth_security as sec
@@ -197,6 +199,9 @@ _STATUS_TO_CODE = {400: "VALIDATION_ERROR", 401: "UNAUTHORIZED", 404: "NOT_FOUND
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
+        platform_response = v1_validation_handler(request, exc)  # /api/v1 uses the platform envelope
+        if platform_response is not None:
+            return platform_response
         details = {"errors": exc.errors()[:5]} if exc.errors() else {}
         return _json(422, _envelope("VALIDATION_ERROR", "Request validation failed", details))
 
@@ -718,11 +723,14 @@ else:
         )
     # Development default: explicit localhost origins, NOT wildcard "*".
     # Adjust these for your dev frontend origin as needed.
-    _cors_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    _cors_origins = ["http://localhost:3000", "http://127.0.0.1:3000",
+                     "http://localhost:5173", "http://127.0.0.1:5173"]
 
+# Explicit origin list (never "*"), so credentials are safe to allow (refresh cookie on /api/v1/auth).
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["*"],
-                   allow_headers=["*"])  # R-05
+                   allow_headers=["*"], allow_credentials=True)  # R-05 (amended)
 install_error_handlers(app)
+install_platform(app)  # v1 platform: /api/v1/* (PostgreSQL/PostGIS), see docs/ARCHITECTURE.md
 
 
 @app.get("/api/health")  # §7.3
