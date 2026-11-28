@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from geoalchemy2 import Geography
-from sqlalchemy import String, UniqueConstraint
+from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..core.db import Base, Timestamps, UUIDPk
@@ -17,7 +17,7 @@ class State(Base, Timestamps):
 
 class District(Base, UUIDPk, Timestamps):
     __tablename__ = "districts"
-    state_code: Mapped[str] = mapped_column(String(4), nullable=False, index=True)
+    state_code: Mapped[str] = mapped_column(String(4), ForeignKey("states.code"), nullable=False, index=True)
     code: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     division: Mapped[str | None] = mapped_column(String(64))

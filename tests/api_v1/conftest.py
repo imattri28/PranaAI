@@ -69,9 +69,11 @@ def clean_db(request, database_url):
     with engine.begin() as c:
         tables = [r[0] for r in c.execute(text(
             "SELECT tablename FROM pg_tables WHERE schemaname='public'")) if r[0] not in _CATALOGUES]
-        c.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
-        c.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
-        c.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+        # replica mode skips FK checks and user triggers (incl. the audit immutability trigger) for cleanup;
+        # DELETE on these small tables is far faster than TRUNCATE.
+        c.execute(text("SET LOCAL session_replication_role = replica"))
+        for t in tables:
+            c.execute(text(f'DELETE FROM "{t}"'))
     ratelimit.reset_memory()
 
 
@@ -182,7 +184,7 @@ def factory(db, client):
         def user(self, role: Role, *, hospital=None, district=None, state_code=None, email=None,
                  mfa: bool = False, login: bool = True) -> Actor:
             F.counter += 1
-            email = email or f"user{F.counter}-{uuid.uuid4().hex[:6]}@example.test"
+            email = email or f"user{F.counter}-{uuid.uuid4().hex[:6]}@example.com"
             secret = pyotp.random_base32() if mfa else None
             u = User(email=email, full_name=f"{role.value.title()} {F.counter}", password_hash=hash_password(PASSWORD),
                      status="ACTIVE")

@@ -62,7 +62,7 @@ class Hospital(Base, UUIDPk, Timestamps):
     operating_hours: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {"mon": [["09:00","17:00"]], ...}
     verification_status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    verified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
@@ -108,6 +108,8 @@ class ServiceType(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     category: Mapped[str] = mapped_column(String(24), nullable=False)  # SUPPORT | CLINICAL | EMERGENCY
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+
+    __table_args__ = (CheckConstraint("category IN ('SUPPORT','CLINICAL','EMERGENCY')", name="category_valid"),)
 
 
 class Department(Base, UUIDPk, Timestamps):

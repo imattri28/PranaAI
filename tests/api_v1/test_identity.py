@@ -75,7 +75,7 @@ def test_staff_password_login_and_wrong_password(client, factory):
     assert client.get("/api/v1/me", headers=actor.headers).status_code == 200
     r = client.post("/api/v1/auth/login", json={"email": actor.email, "password": "wrong-password"})
     assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
-    r = client.post("/api/v1/auth/login", json={"email": "nobody@example.test", "password": PASSWORD})
+    r = client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": PASSWORD})
     assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
 
 
@@ -172,16 +172,16 @@ def test_invite_flow_sets_password_once(client, factory, db, sms):
 
     h = factory.hospital()
     admin = factory.user(Role.PLATFORM_ADMIN)
-    user, token = service.create_staff_user(db, actor=Principal(user_id=admin.user_id), email="New.Staff@Example.test",
+    user, token = service.create_staff_user(db, actor=Principal(user_id=admin.user_id), email="New.Staff@Example.com",
                                             full_name="New Staff", role=Role.HOSPITAL_STAFF, hospital_id=h.id)
     db.commit()
-    assert user.email == "new.staff@example.test" and user.status == "PENDING"
+    assert user.email == "new.staff@example.com" and user.status == "PENDING"
     weak = client.post("/api/v1/auth/invite/accept", json={"token": token, "password": "aaaaaaaaaa"})
     assert weak.status_code == 422 and weak.json()["error"]["code"] == "PASSWORD_WEAK"
     assert client.post("/api/v1/auth/invite/accept", json={"token": token, "password": PASSWORD}).status_code == 204
     again = client.post("/api/v1/auth/invite/accept", json={"token": token, "password": PASSWORD + "x"})
     assert again.status_code == 422 and again.json()["error"]["code"] == "INVITE_USED"
-    assert client.post("/api/v1/auth/login", json={"email": "new.staff@example.test", "password": PASSWORD}
+    assert client.post("/api/v1/auth/login", json={"email": "new.staff@example.com", "password": PASSWORD}
                        ).status_code == 200
 
 
@@ -189,4 +189,12 @@ def test_health_reports_database(client):
     r = client.get("/api/v1/health")
     assert r.status_code == 200
     assert r.json()["checks"]["database"]["ok"] is True
-    assert r.json()["checks"]["database"]["migration"] == "0002"
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    from .conftest import BACKEND
+
+    cfg = Config(f"{BACKEND}/alembic.ini")
+    cfg.set_main_option("script_location", f"{BACKEND}/migrations")
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    assert r.json()["checks"]["database"]["migration"] == head

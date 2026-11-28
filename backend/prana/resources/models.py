@@ -115,6 +115,8 @@ class ResourceEvent(Base, UUIDPk):
               postgresql_where=text("external_event_id IS NOT NULL AND status IN ('APPLIED','OUTDATED')")),
         Index("ix_resource_events_hospital_time", "hospital_id", "received_at"),
         Index("ix_resource_events_status", "status", "received_at"),
+        CheckConstraint("status IN ('APPLIED','DUPLICATE','REJECTED','OUTDATED')", name="status_valid"),
+        CheckConstraint("source IN ('PORTAL','API','CSV','HMIS_AGENT','SYSTEM')", name="source_valid"),
     )
 
 

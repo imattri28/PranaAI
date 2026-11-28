@@ -17,7 +17,9 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from .config import get_settings
 
-_hasher = PasswordHasher()  # Argon2id, library defaults (OWASP-aligned)
+# Argon2id with library defaults (OWASP-aligned). The test environment uses cheap parameters for speed only.
+_hasher = (PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1) if get_settings().env == "test"
+           else PasswordHasher())
 # A valid hash of a random password, used to equalise timing when the user does not exist.
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
 

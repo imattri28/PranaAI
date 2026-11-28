@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     csv_max_rows: int = 5000
 
     cors_origins: str = Field("", alias="CORS_ORIGINS")
+    public_app_url: str = Field("http://localhost:3000", alias="PUBLIC_APP_URL")
+    inline_dispatch: bool | None = Field(None, alias="PRANA_INLINE_DISPATCH")
 
     @field_validator("database_url")
     @classmethod
