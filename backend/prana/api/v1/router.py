@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from ...analytics.router import router as analytics_router
 from ...doctors.router import router as doctors_router
 from ...hospitals.router import router as hospitals_router
+from ...identity.admin_router import router as admin_router
 from ...identity.router import router as identity_router
 from ...integrations.router import router as integrations_router
 from ...notifications.router import router as notifications_router
@@ -28,3 +29,4 @@ api_router.include_router(patients_router)
 api_router.include_router(referrals_router)
 api_router.include_router(notifications_router)
 api_router.include_router(analytics_router)
+api_router.include_router(admin_router)

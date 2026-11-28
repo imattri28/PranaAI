@@ -198,3 +198,25 @@ def test_health_reports_database(client):
     cfg.set_main_option("script_location", f"{BACKEND}/migrations")
     head = ScriptDirectory.from_config(cfg).get_current_head()
     assert r.json()["checks"]["database"]["migration"] == head
+
+
+def test_platform_admin_manages_authorities_and_reads_audit(client, factory):
+    admin = factory.user(Role.PLATFORM_ADMIN)
+    r = client.post("/api/v1/admin/users", headers=admin.headers, json={
+        "email": "dho.udhampur@example.com", "full_name": "DHO Udhampur", "role": "DISTRICT_AUTHORITY",
+        "district_code": "JK-UDH"})
+    assert r.status_code == 201, r.text
+    assert client.post("/api/v1/admin/users", headers=admin.headers, json={
+        "email": "x@example.com", "full_name": "No scope", "role": "STATE_AUTHORITY"}).status_code == 422
+    users = client.get("/api/v1/admin/users?q=udhampur", headers=admin.headers).json()
+    assert users["total"] == 1 and users["items"][0]["roles"][0]["district"] == "Udhampur"
+    audit = client.get("/api/v1/admin/audit?action=role.", headers=admin.headers).json()
+    assert audit["total"] >= 1 and audit["items"][0]["action"] == "role.granted"
+    assert client.get("/api/v1/admin/audit/verify", headers=admin.headers).json()["ok"] is True
+    uid = users["items"][0]["id"]
+    assert client.post(f"/api/v1/admin/users/{uid}/status?status=DISABLED", headers=admin.headers
+                       ).json()["status"] == "DISABLED"
+    # Non-admins are refused.
+    patient = factory.patient()
+    assert client.get("/api/v1/admin/users", headers=patient.headers).status_code == 403
+    assert client.get("/api/v1/admin/audit", headers=patient.headers).status_code == 403
