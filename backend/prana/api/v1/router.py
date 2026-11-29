@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from ...analytics.router import router as analytics_router
+from ...appointments.router import router as appointments_router
 from ...doctors.router import router as doctors_router
 from ...hospitals.router import router as hospitals_router
 from ...identity.admin_router import router as admin_router
@@ -31,6 +32,7 @@ api_router.include_router(patients_router)
 api_router.include_router(triage_router)
 api_router.include_router(speech_router)
 api_router.include_router(referrals_router)
+api_router.include_router(appointments_router)
 api_router.include_router(notifications_router)
 api_router.include_router(analytics_router)
 api_router.include_router(admin_router)

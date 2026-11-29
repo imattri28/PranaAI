@@ -61,6 +61,7 @@ export const router = createBrowserRouter([
             element: <RequireRole roles={['PATIENT']} loginPath="/care/login"><Outlet /></RequireRole>,
             children: [
               { path: 'referrals', element: page(() => import('@/features/care/Referrals')) },
+              { path: 'records', element: page(() => import('@/features/care/Records')) },
               { path: 'referrals/:id', element: page(() => import('@/features/care/ReferralDetail')) },
               { path: 'notifications', element: page(() => import('@/features/care/Notifications')) },
               { path: 'profile', element: page(() => import('@/features/care/Profile')) },
@@ -86,6 +87,7 @@ export const router = createBrowserRouter([
           { path: 'doctors', element: page(() => import('@/features/hospital/Doctors')) },
           { path: 'schedules', element: page(() => import('@/features/hospital/Schedules')) },
           { path: 'requests', element: page(() => import('@/features/hospital/Requests')) },
+          { path: 'appointments', element: page(() => import('@/features/hospital/Appointments')) },
           { path: 'history', element: page(() => import('@/features/hospital/History')) },
           { path: 'analytics', element: page(() => import('@/features/hospital/Analytics')) },
           { path: 'integrations', element: <AdminOnly>{page(() => import('@/features/hospital/Integrations'))}</AdminOnly> },

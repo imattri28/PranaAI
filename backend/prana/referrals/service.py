@@ -76,19 +76,24 @@ def _by_client_id(db: Session, principal: Principal, client_id: str | None) -> R
 
 
 def submit(db: Session, principal: Principal, data: dict[str, Any]) -> ReferralRequest:
-    """Idempotent on (patient, client_request_id): a retried submission returns the original request."""
+    return submit_tracked(db, principal, data)[0]
+
+
+def submit_tracked(db: Session, principal: Principal, data: dict[str, Any]) -> tuple[ReferralRequest, bool]:
+    """Idempotent on (patient, client_request_id): a retried submission returns the original request.
+    Returns (request, created) so callers can run once-only side effects (e.g. telling the family)."""
     client_id = (data.get("client_request_id") or "").strip() or None
     existing = _by_client_id(db, principal, client_id)
     if existing is not None:
-        return existing
+        return existing, False
     try:
-        return _submit(db, principal, data, client_id)
+        return _submit(db, principal, data, client_id), True
     except IntegrityError:
         db.rollback()  # a concurrent retry won the unique index; return its row
         existing = _by_client_id(db, principal, client_id)
         if existing is None:
             raise
-        return existing
+        return existing, False
 
 
 def _submit(db: Session, principal: Principal, data: dict[str, Any], client_id: str | None) -> ReferralRequest:

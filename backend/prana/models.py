@@ -1,5 +1,6 @@
 """Import every model module so SQLAlchemy metadata (and Alembic autogenerate) sees the full schema."""
 
+from .appointments import models as appointment_models  # noqa: F401
 from .audit import models as audit_models  # noqa: F401
 from .core.db import Base
 from .directory import models as directory_models  # noqa: F401

@@ -246,3 +246,29 @@ Both start with `docker compose up -d`. The first request after a restart loads 
 
 The previous standalone emergency web app (role switcher, ER staff sign-in, ER dashboard, clinic desk, ambulance
 tracker) is no longer mounted. Its backend (`/api/*`) still runs unchanged; see `LEGACY_EMERGENCY_SPEC.md`.
+
+## 9. Hospital claims and publication controls
+
+**Claiming a listing.** Every OpenStreetMap listing in Find Care has "Work at this hospital? Claim this listing",
+which opens the registration form prefilled from `GET /api/v1/directory/{id}` (name, district, type, location, phone,
+address). The application references the listing (`directory_facility_id`); only one open application per listing
+is accepted, and linked listings cannot be claimed. The platform admin's review screen shows the listing, a link to
+it on OpenStreetMap and the distance between the applicant's pin and the listing (flagged over 500 m). Verifying
+the hospital links the listing to it, so it no longer appears as "not connected".
+
+**Publication controls** (`/hospital/publishing`, hospital admins; `GET/PUT /hospitals/{id}/publication`, audited):
+bed and equipment numbers or status only, equipment shown or hidden, doctor roster with names / specialties only /
+hidden, email and website shown or hidden. Enforced on the server on the availability endpoint, discovery results
+and their explanation lines, the public roster and the public profile; ranking still uses the real figures. Always
+public (platform policy): name, type, address, location, main and emergency phone, 24x7 status, services and their
+status, and every resource's status with its last-updated time and source. Hospital staff always see everything.
+
+## 10. OPD visits, records and family contacts (from the old emergency app)
+
+| Old feature | Now | Notes |
+|---|---|---|
+| OPD booking (instant, demo hospitals) | **OPD visit requests** on connected hospitals: department (or general OPD), date (today to +30 days), session, reason. The hospital confirms with a token number (allocated per hospital, day and department under a lock) and optional time, or declines with a reason; then check-in → completed, or no-show. Patient can cancel. Idempotent submission. | `/appointments`, `/hospitals/{id}/appointments`; hospital page "OPD visits" |
+| Patient records (looked up by phone without sign-in) | **My records** (`/care/records`): the signed-in patient's own visits, requests and symptom checks | The old phone lookup exposed records without authentication and is not carried over. Hospital-held records need ABDM |
+| Family circle | **Family contacts** (up to 3, in Profile). On an urgent or emergency request the patient may tick "Text my family contacts": each gets the hospital name, phone and reference by SMS, once (never on a retried submission) | `/patients/me/family`; audited without message content |
+| Ambulance tracker, ER desk, clinic desk, crowd vision | Not carried over | Staff tools of the old app; the hospital portal replaces the ER desk and request handling |
+| Low-bandwidth SMS / USSD mode | **Not built** | Needs an SMS gateway with DLT templates and a USSD short code from an operator (see §2.2) |
