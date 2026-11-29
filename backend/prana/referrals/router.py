@@ -71,6 +71,10 @@ class ReferralIn(BaseModel):
     patient_note: str | None = Field(None, max_length=1000)
     contact_phone: str | None = Field(None, max_length=16)
     share_consent: bool = Field(False, description="Patient agrees to share name, phone & note with this hospital")
+    assessment_id: uuid.UUID | None = Field(None, description="Symptom intake to share with this hospital")
+    bed_hold_requested: bool = Field(False, description="Ask the hospital to hold a bed (only staff can place it)")
+    client_request_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$",
+                                          description="Idempotency key: retries return the original request")
 
 
 @router.post("/referrals", status_code=201, summary="Ask a hospital to confirm it can receive you")
@@ -79,7 +83,11 @@ def create(body: ReferralIn, principal: Patient, db: DB):
 
     ratelimit.hit(f"referral:user:{principal.user_id}", 10, 3600)
     data = body.model_dump()
-    need = rules.NEEDS.get(body.need_code or "")
+    if not body.need_code and body.assessment_id:
+        from ..triage import service as triage
+
+        data["need_code"] = triage.get_own(db, principal, body.assessment_id).need_code
+    need = rules.NEEDS.get(data["need_code"] or "")
     if need:
         data["specialty_code"] = data["specialty_code"] or need.specialty
         data["required_resources"] = sorted(set(data["required_resources"]) | set(need.resources))
@@ -119,6 +127,17 @@ class ResponseIn(BaseModel):
     note: str | None = Field(None, max_length=1000)
     decline_reason: Literal["NO_BED", "NO_SPECIALIST", "NO_EQUIPMENT", "NOT_APPROPRIATE", "REFER_ELSEWHERE",
                             "OTHER"] | None = None
+    hold_resource_code: str | None = Field(None, max_length=32,
+                                           description="When confirming: hold one bed of this type (reserved +1)")
+
+
+class HoldReleaseIn(BaseModel):
+    reason: Literal["ARRIVED", "RELEASED", "NO_SHOW"]
+
+
+class ActionIn(BaseModel):
+    kind: Literal["CONTACTED", "INFO_REQUESTED", "NOTE"]
+    note: str | None = Field(None, max_length=1000)
 
 
 @router.get("/hospitals/{hospital_id}/referrals", summary="Incoming patient requests")
@@ -141,5 +160,28 @@ def respond(hospital_id: uuid.UUID, referral_id: uuid.UUID, body: ResponseIn, pr
             db: DB):
     h = authorize_hospital(db, principal, hospital_id, Perm.REFERRALS_RESPOND)
     r = service.respond(db, principal, h, referral_id, decision=body.decision, note=body.note,
-                        decline_reason=body.decline_reason)
+                        decline_reason=body.decline_reason,
+                        hold_resource_code=body.hold_resource_code.upper() if body.hold_resource_code else None)
     return service.serialise(db, r, for_hospital=True)
+
+
+@router.get("/hospitals/{hospital_id}/referrals/bed-options", summary="Bed types that can be held right now")
+def bed_options(hospital_id: uuid.UUID, principal: CurrentPrincipal, db: DB):
+    h = authorize_hospital(db, principal, hospital_id, Perm.REFERRALS_RESPOND)
+    return {"items": service.bed_options(db, h)}
+
+
+@router.post("/hospitals/{hospital_id}/referrals/{referral_id}/release-hold", summary="End a bed hold")
+def release_hold(hospital_id: uuid.UUID, referral_id: uuid.UUID, body: HoldReleaseIn,
+                 principal: CurrentPrincipal, db: DB):
+    h = authorize_hospital(db, principal, hospital_id, Perm.REFERRALS_RESPOND)
+    return service.serialise(db, service.release_hold_for_hospital(db, principal, h, referral_id, body.reason),
+                             for_hospital=True)
+
+
+@router.post("/hospitals/{hospital_id}/referrals/{referral_id}/actions",
+             summary="Record contact, ask for more information, or add an internal note")
+def action(hospital_id: uuid.UUID, referral_id: uuid.UUID, body: ActionIn, principal: CurrentPrincipal, db: DB):
+    h = authorize_hospital(db, principal, hospital_id, Perm.REFERRALS_RESPOND)
+    return service.serialise(db, service.hospital_action(db, principal, h, referral_id, kind=body.kind,
+                                                         note=body.note), for_hospital=True)

@@ -11,5 +11,6 @@ from .notifications import models as notification_models  # noqa: F401
 from .patients import models as patient_models  # noqa: F401
 from .referrals import models as referral_models  # noqa: F401
 from .resources import models as resource_models  # noqa: F401
+from .triage import models as triage_models  # noqa: F401
 
 metadata = Base.metadata

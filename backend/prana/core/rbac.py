@@ -123,4 +123,6 @@ class Principal:
 
     @property
     def actor_label(self) -> str:
+        if self.kind == "SYSTEM":
+            return "system"
         return f"integration:{self.integration_client_id}" if self.kind == "INTEGRATION" else f"user:{self.user_id}"

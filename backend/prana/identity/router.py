@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,6 +39,9 @@ class OtpVerify(BaseModel):
 class PasswordLogin(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+    # Which sign-in page was used. "organisation" = Hospital & authority sign-in, "platform" = platform
+    # operators. Omitted by API clients, which keeps the previous behaviour.
+    portal: Literal["organisation", "platform"] | None = None
 
 
 class MfaVerify(BaseModel):
@@ -152,12 +155,13 @@ def otp_verify(body: OtpVerify, request: Request, response: Response, db: DB):
 
 
 # ------------------------------------------------------------------ staff login
-@router.post("/auth/login", response_model=SessionOut | MfaChallengeOut, summary="Staff / authority sign-in")
+@router.post("/auth/login", response_model=SessionOut | MfaChallengeOut,
+             summary="Hospital, authority and platform-operator sign-in (email + password, then TOTP)")
 def login(body: PasswordLogin, request: Request, response: Response, db: DB):
     s = get_settings()
     ratelimit.hit(f"login:ip:{current_client_ip()}", s.rl_login[0] * 3, s.rl_login[1])
     ratelimit.hit(f"login:email:{service.normalise_email(body.email)}", *s.rl_login)
-    result = service.password_login(db, body.email, body.password, user_agent=_ua(request))
+    result = service.password_login(db, body.email, body.password, user_agent=_ua(request), portal=body.portal)
     if isinstance(result, str):
         return MfaChallengeOut(mfa_token=result)
     return _session(response, result)

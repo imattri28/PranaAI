@@ -57,15 +57,17 @@ def raise_stale_alerts(db) -> int:
 
 def run_periodic(last: dict[str, float]) -> None:
     from .analytics.service import take_snapshot
-    from .referrals.service import expire_overdue
+    from .referrals.service import expire_holds, expire_overdue
 
     now = time.monotonic()
     with session_factory()() as db:
         if now - last.get("minute", 0) >= 60:
             expired = expire_overdue(db)
+            holds = expire_holds(db)
             stale = raise_stale_alerts(db)
-            if expired or stale:
-                log.info("periodic", extra={"expired_referrals": expired, "stale_alerts": stale})
+            if expired or stale or holds:
+                log.info("periodic", extra={"expired_referrals": expired, "expired_bed_holds": holds,
+                                            "stale_alerts": stale})
             last["minute"] = now
         if now - last.get("snapshot", 0) >= 900:
             log.info("snapshot", extra={"rows": take_snapshot(db)})

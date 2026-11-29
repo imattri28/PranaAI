@@ -61,6 +61,13 @@ def patch_me(body: ProfilePatch, principal: Patient, db: DB):
     return _out(service.update_profile(db, principal, body.model_dump(exclude_unset=True)))
 
 
+@router.get("/patients/me/abha", summary="Whether ABHA linking is available (ABDM integration status)")
+def abha_status(principal: Patient):
+    from . import abdm
+
+    return abdm.status()
+
+
 @router.get("/patients/me/consents", response_model=list[ConsentOut])
 def consents(principal: Patient, db: DB):
     return [ConsentOut.model_validate(c, from_attributes=True) for c in service.active_consents(db, principal.user_id)]
