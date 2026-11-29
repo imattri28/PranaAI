@@ -6,7 +6,7 @@ import {
   Activity, Bell, Building2, CalendarClock, ClipboardList, Cpu, FileClock, Gauge, HeartPulse, History, Inbox,
   KeyRound, LayoutDashboard, LogOut, Map, Menu, Phone, PlugZap, Search, Settings, Shield, Stethoscope, User, Users, X,
 } from 'lucide-react';
-import { useAuth } from '@/lib/auth';
+import { signInPathFor, useAuth } from '@/lib/auth';
 import { get } from '@/lib/api';
 import { Badge } from '@/components/ui';
 
@@ -33,12 +33,14 @@ export function EmergencyStrip() {
 
 // ---------------------------------------------------------------- public site
 const publicLinks = [
-  { to: '/how-it-works', label: 'How it works' },
-  { to: '/network', label: 'Hospital network' },
   { to: '/care', label: 'Find care' },
+  { to: '/network', label: 'Hospital network' },
+  { to: '/how-it-works', label: 'How it works' },
   { to: '/register-hospital', label: 'For hospitals' },
   { to: '/about', label: 'About' },
+  { to: '/contact', label: 'Contact' },
 ];
+const ORG_SIGN_IN_LABEL = 'Hospital & authority sign in';
 
 export function PublicLayout() {
   const [open, setOpen] = useState(false);
@@ -55,8 +57,9 @@ export function PublicLayout() {
             ))}
           </nav>
           <div className="hidden items-center gap-2 md:flex">
-            <Link to="/login" className="rounded-md px-3 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)]">Staff sign in</Link>
-            <Link to="/care" className="rounded-[var(--radius-sm)] bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--primary-dark)]">Find care</Link>
+            <Link to="/sign-in" className="rounded-md px-3 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)]">{ORG_SIGN_IN_LABEL}</Link>
+            <Link to="/care" className="rounded-[var(--radius-sm)] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--primary-dark)]">Find care</Link>
+            <Link to="/care?mode=emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90" aria-label="Emergency: find emergency care now">SOS</Link>
           </div>
           <button className="rounded-md p-2 md:hidden" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu">
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -64,7 +67,7 @@ export function PublicLayout() {
         </div>
         {open && (
           <nav className="border-t border-[var(--border)] px-4 py-2 md:hidden" aria-label="Mobile">
-            {[...publicLinks, { to: '/login', label: 'Staff sign in' }].map((l) => (
+            {[{ to: '/care?mode=emergency', label: 'Emergency (SOS)' }, ...publicLinks, { to: '/sign-in', label: ORG_SIGN_IN_LABEL }].map((l) => (
               <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block rounded-md px-2 py-2.5 text-sm font-medium text-[var(--text-main)]">{l.label}</Link>
             ))}
           </nav>
@@ -84,8 +87,8 @@ export function SiteFooter() {
           <Logo />
           <p className="text-sm text-[var(--text-muted)]">Healthcare resource intelligence for Jammu &amp; Kashmir. Every hospital connected, every resource visible.</p>
         </div>
-        <FooterCol title="Patients" links={[['/care', 'Find care'], ['/network', 'Hospital network'], ['/how-it-works', 'How it works']]} />
-        <FooterCol title="Hospitals & authorities" links={[['/register-hospital', 'Register a hospital'], ['/login', 'Staff sign in'], ['/contact', 'Contact']]} />
+        <FooterCol title="Patients" links={[['/care', 'Find care'], ['/care?mode=emergency', 'Emergency'], ['/care/login', 'Patient sign in'], ['/network', 'Hospital network']]} />
+        <FooterCol title="Hospitals & authorities" links={[['/register-hospital', 'Register a hospital'], ['/sign-in', ORG_SIGN_IN_LABEL], ['/contact', 'Contact']]} />
         <FooterCol title="Legal" links={[['/privacy', 'Privacy policy'], ['/terms', 'Terms of use'], ['/about', 'About Prana AI']]} />
       </div>
       <div className="border-t border-[var(--border)] px-4 py-4 text-center text-xs text-[var(--text-faint)]">
@@ -131,7 +134,7 @@ export function CareLayout() {
               </NavLink>
             ))}
           </nav>
-          <Link to="/care/emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-1.5 text-sm font-semibold text-white">Emergency</Link>
+          <Link to="/care?mode=emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-1.5 text-sm font-semibold text-white">Emergency</Link>
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6"><Outlet /></main>
@@ -238,7 +241,7 @@ export function PortalLayout({ title, nav, headerExtra }: { title: string; nav: 
               <p className="text-sm font-medium text-[var(--text-main)]">{user?.full_name}</p>
               <p className="text-xs text-[var(--text-faint)]">{user?.email}</p>
             </div>
-            <button onClick={async () => { await logout(); navigate('/login'); }}
+            <button onClick={async () => { const to = signInPathFor(user); await logout(); navigate(to); }}
               className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text-muted)] hover:bg-[var(--bg-card-subtle)]">
               <LogOut className="size-4" aria-hidden /><span className="hidden sm:inline">Sign out</span>
             </button>

@@ -4,8 +4,13 @@
 2. Need → required specialty / services / resources.
 3. PostGIS candidate search (verified, active hospitals within radius).
 4. Hard filters: every required service offered (not UNAVAILABLE) and every required resource tracked.
-5. Weighted score (provisional weights, require clinical/operational validation) + per-factor explanation.
-Distance alone never decides; paid placement does not exist.
+5. Road travel time on the J&K OpenStreetMap network (OSRM), one table request for all candidates; a labelled
+   straight-line estimate when routing is unavailable.
+6. Weighted score with urgency-specific weights (provisional; require clinical/operational validation) and a
+   per-factor explanation. For routine care travel time dominates; for emergencies capability and availability
+   weigh more. Paid placement does not exist.
+7. Real hospitals listed in OpenStreetMap but not on Prana AI are returned separately (``directory``) with road
+   travel times and no availability claims.
 """
 
 from __future__ import annotations
@@ -20,8 +25,10 @@ from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
 from ..core.security import utcnow
+from ..directory import service as directory
 from ..doctors import service as doctors
 from ..doctors.models import Doctor, DoctorAssignment, DutyShift
+from ..geo import routing
 from ..hospitals import service as hospitals
 from ..hospitals.models import Hospital, HospitalService
 from ..hospitals.schemas import HospitalPublic
@@ -29,9 +36,14 @@ from ..resources import service as resources
 from ..resources.models import ResourceInventory, ResourceType
 from . import rules
 
-WEIGHTS = {"capability": 35, "availability": 25, "travel": 20, "specialist": 10, "other": 10}
-ROAD_FACTOR = 1.35          # straight-line → road distance in hill terrain (provisional)
-AVG_SPEED_KMH = 35.0        # mixed hill/plains average (provisional)
+# Provisional, urgency-specific weights (sum 100) and the travel time at which the travel factor reaches 0.
+WEIGHTS_BY_URGENCY = {
+    "EMERGENCY": {"capability": 35, "availability": 25, "travel": 25, "specialist": 10, "other": 5},
+    "URGENT": {"capability": 35, "availability": 20, "travel": 30, "specialist": 10, "other": 5},
+    "ROUTINE": {"capability": 30, "availability": 10, "travel": 45, "specialist": 5, "other": 10},
+}
+TRAVEL_HORIZON_MIN = {"EMERGENCY": 120, "URGENT": 150, "ROUTINE": 90}
+WEIGHTS = WEIGHTS_BY_URGENCY["EMERGENCY"]  # kept for callers that read the default
 STATUS_SCORE = {"AVAILABLE": 1.0, "STALE": 0.35, "UNKNOWN": 0.2, "RESERVED": 0.15, "OCCUPIED": 0.1,
                 "OUT_OF_SERVICE": 0.0}
 
@@ -82,6 +94,8 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
             services[hs.hospital_id][hs.service_code] = hs
         for inv in db.execute(select(ResourceInventory).where(ResourceInventory.hospital_id.in_(ids))).scalars():
             inventory[inv.hospital_id][inv.resource_code] = inv
+    weights = WEIGHTS_BY_URGENCY[urgency]
+    horizon = TRAVEL_HORIZON_MIN[urgency]
     th = resources.thresholds(db, ids)
     rtypes = {r.code: r for r in db.execute(select(ResourceType)).scalars()}
     specialists = _specialists_now(db, ids, specialty) if specialty else {}
@@ -89,7 +103,7 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
 
     public = {x["id"]: HospitalPublic(**x).model_dump(mode="json")
               for x in hospitals.to_public(db, [h for h, _ in hospitals_by_id.values()])}
-    results, excluded = [], []
+    results, excluded, eligible = [], [], []
     for hid, (h, meters) in hospitals_by_id.items():
         missing = [s for s in req_services if s not in services[hid] or services[hid][s].status == "UNAVAILABLE"]
         untracked = [r for r in req_resources if r not in inventory[hid]]
@@ -97,28 +111,31 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
             excluded.append({"hospital_id": hid, "name": h.name, "missing_services": missing,
                              "missing_resources": untracked})
             continue
-        road_km = meters / 1000 * ROAD_FACTOR
-        minutes = road_km / AVG_SPEED_KMH * 60
+        eligible.append((hid, h, meters))
+    legs = routing.table((q.lat, q.lon), [(public[hid]["location"]["lat"], public[hid]["location"]["lon"])
+                                          for hid, _, _ in eligible])
+    for (hid, h, meters), leg in zip(eligible, legs, strict=False):
+        road_km, minutes = leg.distance_km, leg.minutes
         res_view = [resources.serialise(inventory[hid][r], rtypes.get(r), th[(hid, r)], now) for r in req_resources]
         f_cap = 1.0 if (req_services or req_resources) else 0.6
         limited = [s for s in req_services if services[hid][s].status == "LIMITED"]
         f_cap -= 0.25 * len(limited) / max(len(req_services), 1)
         f_avail = (sum(STATUS_SCORE[r["status"]] for r in res_view) / len(res_view)) if res_view else 0.6
-        f_travel = max(0.0, 1 - minutes / 180)
+        f_travel = max(0.0, 1 - minutes / horizon)
         spec = specialists.get(hid)
         f_spec = 0.5 if not specialty else ({"CONFIRMED": 1.0, "SCHEDULED": 0.75, "ON_CALL": 0.55}.get(spec, 0.0))
         f_other = (0.6 if h.is_24x7 else 0) + (0.4 if h.emergency_phone else 0)
         factors = {"capability": f_cap, "availability": f_avail, "travel": f_travel, "specialist": f_spec,
                    "other": f_other}
-        score = sum(WEIGHTS[k] * v for k, v in factors.items())
+        score = sum(weights[k] * v for k, v in factors.items())
         results.append({
             "hospital": public[hid], "score": round(score, 1),
             "distance_km": round(meters / 1000, 1), "estimated_road_km": round(road_km, 1),
-            "estimated_travel_minutes": int(math.ceil(minutes)),
-            "factors": {k: {"weight": WEIGHTS[k], "value": round(v, 2), "points": round(WEIGHTS[k] * v, 1)}
+            "estimated_travel_minutes": int(math.ceil(minutes)), "travel_source": leg.source,
+            "factors": {k: {"weight": weights[k], "value": round(v, 2), "points": round(weights[k] * v, 1)}
                         for k, v in factors.items()},
             "resources": res_view, "specialist_status": spec or ("NOT_REQUIRED" if not specialty else "NONE"),
-            "explanation": _explain(h, req_services, limited, res_view, specialty, spec, minutes),
+            "explanation": _explain(h, req_services, limited, res_view, specialty, spec, minutes, leg.source),
         })
     results.sort(key=lambda r: (-r["score"], r["distance_km"]))
     return {
@@ -128,11 +145,35 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
                          "urgency": urgency},
         "results": results[: q.limit], "excluded_count": len(excluded), "excluded": excluded[:20],
         "radius_km": q.radius_km,
+        "directory": _directory(db, q, urgency),
+        "routing": {"source": "osrm" if any(r["travel_source"] == "osrm" for r in results) else
+                    ("estimate" if results else None),
+                    "note": "Road travel times from OpenStreetMap roads, adjusted for hill driving. Estimates only."},
         "method": {"type": "deterministic-rules", "ruleset": rules.RULESET_VERSION,
-                   "clinical_review_status": rules.CLINICAL_REVIEW_STATUS, "weights": WEIGHTS},
+                   "clinical_review_status": rules.CLINICAL_REVIEW_STATUS, "weights": weights,
+                   "urgency": urgency, "travel_horizon_minutes": horizon},
         "disclaimer": ("Prana AI does not diagnose. Rankings use hospital-reported data that may be out of date; "
                        "availability is not a booking. In an emergency call 112 or 108 now."),
     }
+
+
+DIRECTORY_LIMIT = 8
+_NOT_FOR_EMERGENCY = {"CLINIC", "PRIMARY_HEALTH_CENTRE", "NURSING_HOME"}
+
+
+def _directory(db: Session, q: Query, urgency: str) -> list[dict[str, Any]]:
+    """Real hospitals from OpenStreetMap that are not on Prana AI, nearest by road. No availability claims."""
+    rows = directory.nearby(db, q.lat, q.lon, q.radius_km)
+    if urgency == "EMERGENCY":
+        # Prefer facilities that can plausibly receive an emergency; keep the rest only if nothing else is near.
+        capable = [r for r in rows if r["facility_type"] not in _NOT_FOR_EMERGENCY and r["emergency"] is not False]
+        rows = capable or rows
+    rows = rows[:40]
+    legs = routing.table((q.lat, q.lon), [(r["location"]["lat"], r["location"]["lon"]) for r in rows])
+    for r, leg in zip(rows, legs, strict=False):
+        r.update(estimated_road_km=leg.distance_km, estimated_travel_minutes=leg.minutes, travel_source=leg.source)
+    rows.sort(key=lambda r: r["estimated_travel_minutes"])
+    return rows[:DIRECTORY_LIMIT]
 
 
 def _specialists_now(db: Session, ids: list[uuid.UUID], specialty: str) -> dict[uuid.UUID, str]:
@@ -168,7 +209,7 @@ def _specialists_now(db: Session, ids: list[uuid.UUID], specialty: str) -> dict[
     return out
 
 
-def _explain(h: Hospital, req_services, limited, res_view, specialty, spec, minutes) -> list[str]:
+def _explain(h: Hospital, req_services, limited, res_view, specialty, spec, minutes, source="estimate") -> list[str]:
     lines = []
     if req_services:
         lines.append("Offers " + ", ".join(s.replace("_", " ").lower() for s in req_services)
@@ -186,7 +227,8 @@ def _explain(h: Hospital, req_services, limited, res_view, specialty, spec, minu
         lines.append({"CONFIRMED": "Specialist on duty (confirmed by hospital)",
                       "SCHEDULED": "Specialist scheduled on duty (not yet confirmed)",
                       "ON_CALL": "Specialist on call"}.get(spec, "No specialist on duty reported right now"))
-    lines.append(f"About {int(math.ceil(minutes))} min by road (estimate)")
+    lines.append(f"About {int(math.ceil(minutes))} min by road" + (" (road route, estimate)" if source == "osrm"
+                                                                     else " (straight-line estimate)"))
     if h.is_24x7:
         lines.append("Open 24×7")
     return lines

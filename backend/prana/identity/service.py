@@ -86,6 +86,12 @@ def _issue(db: Session, user: User, *, mfa_verified: bool, family_id: uuid.UUID 
     return IssuedTokens(access, raw_refresh, s.access_token_ttl_seconds, user, mfa_verified)
 
 
+def _has_organisation_role(user: User) -> bool:
+    """Any role other than PATIENT (hospital staff included). Such accounts must use password (+ TOTP) sign-in,
+    never a phone/email code or an external identity provider, whatever the MFA policy is."""
+    return any(a.role != Role.PATIENT.value for a in user.role_assignments)
+
+
 def _is_privileged(user: User) -> bool:
     return any(Role(a.role) in PRIVILEGED_ROLES for a in user.role_assignments)
 
@@ -108,16 +114,22 @@ def request_otp(db: Session, phone_raw: str) -> dict:
     db.add(OtpChallenge(phone=phone, purpose="LOGIN", code_hash=hmac_hex(code, "otp"), max_attempts=s.otp_max_attempts,
                         created_at=now, expires_at=now + timedelta(seconds=s.otp_ttl_seconds)))
     try:
-        sms_provider().send(phone, f"{code} is your Prana AI verification code. It expires in "
-                                   f"{s.otp_ttl_seconds // 60} minutes. Do not share it.",
-                            template_id=s.msg91_otp_template_id, variables={"otp": code})
+        channel = sms_provider().send(phone, f"{code} is your Prana AI verification code. It expires in "
+                                             f"{s.otp_ttl_seconds // 60} minutes. Do not share it.",
+                                      template_id=s.msg91_otp_template_id, variables={"otp": code})
     except DeliveryError as exc:
         db.rollback()
-        log.error("otp_delivery_failed", extra={"error": str(exc)})
+        log.error("otp_delivery_failed", extra={"error": str(exc), "phone_last4": phone[-4:]})
         raise AppError("We could not send the verification code. Please try again.", code="OTP_DELIVERY_FAILED",
                        status_code=503) from exc
     db.commit()
-    return {"sent": True, "expires_in": s.otp_ttl_seconds, "resend_after": s.otp_resend_cooldown_seconds}
+    # "sent" is true only when a real SMS gateway accepted the message. The console provider sends nothing.
+    delivered = channel != "console"
+    out: dict = {"sent": delivered, "delivery": "sms" if delivered else "development_log",
+                 "expires_in": s.otp_ttl_seconds, "resend_after": s.otp_resend_cooldown_seconds}
+    if not delivered and s.otp_dev_echo and s.env == "development":
+        out["dev_code"] = code  # DEVELOPMENT ONLY (see Settings.otp_dev_echo)
+    return out
 
 
 def verify_otp(db: Session, phone_raw: str, code: str, *, full_name: str | None, accept_terms: bool,
@@ -168,17 +180,37 @@ def verify_otp(db: Session, phone_raw: str, code: str, *, full_name: str | None,
     user.last_login_at = now
     db.flush()
     db.refresh(user)
-    if _is_privileged(user):
+    if _has_organisation_role(user):
         # Staff and authority accounts must use password + MFA, never phone OTP alone.
         db.commit()
-        raise PermissionDenied("Use the staff sign-in for this account", code="STAFF_LOGIN_REQUIRED")
+        raise PermissionDenied("Use Hospital & authority sign-in for this account", code="STAFF_LOGIN_REQUIRED")
     tokens = _issue(db, user, mfa_verified=False, user_agent=user_agent)
     db.commit()
     return tokens, created
 
 
 # ------------------------------------------------------------------ staff password login
-def password_login(db: Session, email_raw: str, password: str, *, user_agent: str | None) -> IssuedTokens | str:
+def _check_portal(db: Session, user: User, portal: str | None) -> None:
+    """Platform operators sign in only on /platform-admin/login; everyone else only on the organisation page."""
+    if portal is None:
+        return
+    is_operator = any(a.role == Role.PLATFORM_ADMIN.value for a in user.role_assignments)
+    if portal == "platform" and not is_operator:
+        audit.record(db, action="user.login_wrong_portal", entity_type="user", entity_id=user.id,
+                     actor_type="SYSTEM", meta={"portal": portal})
+        db.commit()
+        raise PermissionDenied("This sign-in is for platform operators only. Use Hospital & authority sign-in.",
+                               code="USE_ORGANISATION_SIGN_IN")
+    if portal == "organisation" and is_operator:
+        audit.record(db, action="user.login_wrong_portal", entity_type="user", entity_id=user.id,
+                     actor_type="SYSTEM", meta={"portal": portal})
+        db.commit()
+        raise PermissionDenied("Platform operator accounts use the separate platform administration sign-in.",
+                               code="USE_PLATFORM_SIGN_IN")
+
+
+def password_login(db: Session, email_raw: str, password: str, *, user_agent: str | None,
+                   portal: str | None = None) -> IssuedTokens | str:
     """Returns tokens, or an MFA challenge token (str) when TOTP is enabled."""
     s = get_settings()
     email = normalise_email(email_raw)
@@ -199,6 +231,7 @@ def password_login(db: Session, email_raw: str, password: str, *, user_agent: st
         raise NotAuthenticated("Incorrect email or password", code="INVALID_CREDENTIALS")
     if user.status != "ACTIVE":
         raise NotAuthenticated("This account is not active", code="ACCOUNT_DISABLED")
+    _check_portal(db, user, portal)
     user.failed_login_count = 0
     user.locked_until = None
     if password_needs_rehash(user.password_hash or ""):

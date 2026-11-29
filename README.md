@@ -28,15 +28,20 @@ Prana AI connects hospitals, patients and health authorities through one permiss
 | Security | Argon2id, TOTP MFA for privileged roles, rotating refresh tokens (HttpOnly + CSRF), RBAC with hospital/district/state scopes, hashed scoped API keys, append-only hash-chained audit log |
 | Ops | Docker Compose, nginx reverse proxy, GitHub Actions CI, Prometheus metrics & alerts, backup/restore scripts |
 
-The original emergency modules (multilingual rule-based triage, mountain-aware routing, ER bed soft-locks,
-OPD clinic, ambulance tracking, family circle) keep running on the legacy `/api/*` surface and in the web
-app at **`/emergency`** — see [docs/LEGACY_EMERGENCY_SPEC.md](docs/LEGACY_EMERGENCY_SPEC.md).
+The patient-facing emergency features now live in **Find Care** (sign-in by mobile OTP, prefilled details,
+typed or spoken symptoms, red-flag rules plus an optional symptom model, explainable hospital matching, and
+requests that hospitals can confirm with a bed hold); `/emergency` is a fast public page with call buttons and
+the nearest emergency departments. See [docs/ACCESS_AND_INTAKE.md](docs/ACCESS_AND_INTAKE.md). The original
+legacy modules still run on the `/api/*` surface ([docs/LEGACY_EMERGENCY_SPEC.md](docs/LEGACY_EMERGENCY_SPEC.md)),
+but their old web app (with its separate staff sign-in) is no longer mounted.
 
 ## Quick start (Docker)
 
 ```bash
 cp .env.example .env                      # defaults work for local development
-docker compose up -d --build              # postgres, redis, api, worker, web
+sh scripts/prepare_maps.sh                # once: J&K road graph, offline map, OpenStreetMap hospitals (~5 min)
+docker compose up -d --build              # postgres, redis, api, worker, web, osrm, ollama, speech
+docker compose exec prana-backend python -m prana.cli import-osm-hospitals   # real J&K hospitals (listing only)
 docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYNTHETIC demo data
 ```
 
@@ -44,13 +49,18 @@ docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYN
 |---|---|
 | http://localhost:3000 | Web app (public site, patient app, hospital portal, command centre, admin) |
 | http://localhost:8000/docs | Interactive API documentation |
-| http://localhost:3000/emergency | Legacy emergency triage, ER dashboard and clinic desk |
+| http://localhost:3000/care | Find Care (patients sign in with a mobile number) |
+| http://localhost:3000/emergency | Public emergency page (no sign-in) |
+| http://localhost:3000/sign-in | Hospital & authority sign in |
+| http://localhost:3000/platform-admin/login | Platform operators only (not linked publicly) |
 
 Demo accounts (synthetic, development only; password `Prana-Demo-2026!` unless `PRANA_DEMO_PASSWORD` is set):
 `ops@demo.prana.example` (platform admin) · `state@demo.prana.example` (state authority) ·
 `district.jammu@demo.prana.example` (district authority) · `admin1…10@demo.prana.example` (hospital admins) ·
-`staff1…10@demo.prana.example` (hospital staff). Patients sign in with any Indian mobile number; in
-development the one-time code is written to the API log (`docker compose logs -f prana-backend`).
+`staff1…10@demo.prana.example` (hospital staff). `ops@` signs in at `/platform-admin/login` and must enrol an
+authenticator first; everyone else uses `/sign-in`. Patients sign in with any Indian mobile number; without an
+SMS gateway the code is written to the API log, or shown on screen with `OTP_DEV_ECHO=true` (development only).
+Create a real operator with `python -m prana.cli create-admin` ([docs/ACCESS_AND_INTAKE.md](docs/ACCESS_AND_INTAKE.md)).
 
 ## Local development without Docker for the app
 
@@ -86,7 +96,7 @@ docs/               PRD, architecture, database, API, integration, security, dep
 ## Documentation
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Database & ER diagram](docs/DATABASE.md) ·
-[API specification](docs/API_SPECIFICATION.md) · [Integration guide](docs/INTEGRATION_GUIDE.md) ·
+[API specification](docs/API_SPECIFICATION.md) · [Access, intake & bed holds](docs/ACCESS_AND_INTAKE.md) · [Integration guide](docs/INTEGRATION_GUIDE.md) ·
 [Security & threat model](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) · [Roadmap & risks](docs/ROADMAP.md)
 
 ## Status and limitations

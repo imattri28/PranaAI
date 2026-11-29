@@ -42,7 +42,7 @@ def record(db: Session, *, action: str, entity_type: str, entity_id: Any = None,
            principal: Principal | None = None, hospital_id: uuid.UUID | None = None,
            before: dict[str, Any] | None = None, after: dict[str, Any] | None = None,
            meta: dict[str, Any] | None = None, actor_type: str | None = None) -> AuditLog:
-    if principal is None:
+    if principal is None or principal.kind == "SYSTEM":
         a_type, a_id = actor_type or "SYSTEM", None
     elif principal.kind == "INTEGRATION":
         a_type, a_id = "INTEGRATION", str(principal.integration_client_id)

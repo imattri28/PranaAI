@@ -16,6 +16,8 @@ os.environ["PRANA_ENV"] = "test"
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://prana:prana@localhost:5433/prana_test")
 os.environ.pop("REDIS_URL", None)  # rate limiting / pub-sub use in-process fallbacks in tests
+# Most fixtures sign platform operators in without TOTP; test_identity re-enables this to test enforcement.
+os.environ.setdefault("PLATFORM_ADMIN_REQUIRE_MFA", "false")
 os.environ.setdefault("LOG_JSON", "false")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 os.environ.setdefault("JWT_SECRET", "test-only-jwt-secret-0123456789abcdef0123456789")

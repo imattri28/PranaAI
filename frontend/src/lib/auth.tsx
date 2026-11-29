@@ -26,6 +26,15 @@ export const PORTAL_HOME: Record<Role, string> = {
   PLATFORM_ADMIN: '/admin',
 };
 
+/** Hospital & authority sign-in (public). */
+export const ORG_SIGN_IN = '/sign-in';
+/** Platform operators only; deliberately not linked from any public page. */
+export const PLATFORM_SIGN_IN = '/platform-admin/login';
+
+export function signInPathFor(user: User | null): string {
+  return user?.roles.some((r) => r.role === 'PLATFORM_ADMIN') ? PLATFORM_SIGN_IN : ORG_SIGN_IN;
+}
+
 export function homeFor(user: User | null): string {
   if (!user || user.roles.length === 0) return '/';
   const order: Role[] = ['PLATFORM_ADMIN', 'STATE_AUTHORITY', 'DISTRICT_AUTHORITY', 'HOSPITAL_ADMIN', 'HOSPITAL_STAFF', 'PATIENT'];
@@ -90,5 +99,15 @@ export function RequireRole({ roles, loginPath, children }: { roles: Role[]; log
 }
 
 export async function requestOtp(phone: string) {
-  return post<{ sent: boolean; expires_in: number; resend_after: number }>('/auth/otp/request', { phone }, { auth: false });
+  return post<OtpRequestResult>('/auth/otp/request', { phone }, { auth: false });
+}
+
+export interface OtpRequestResult {
+  /** True only when a real SMS gateway accepted the message. */
+  sent: boolean;
+  delivery: 'sms' | 'email' | 'development_log';
+  expires_in: number;
+  resend_after: number;
+  /** Development only (OTP_DEV_ECHO): the code itself, because no SMS was sent. */
+  dev_code?: string;
 }

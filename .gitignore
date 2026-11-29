@@ -22,3 +22,6 @@ verify_req.py
 original_test_phase2.py
 .env
 data/
+
+# Offline map data built by scripts/prepare_maps.sh
+map-data/

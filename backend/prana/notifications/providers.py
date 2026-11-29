@@ -80,6 +80,13 @@ class Msg91SmsProvider:
             raise DeliveryError(f"MSG91 unreachable: {exc.__class__.__name__}") from exc
         if r.status_code >= 300:
             raise DeliveryError(f"MSG91 rejected request: HTTP {r.status_code}")
+        # MSG91 can answer HTTP 200 with {"type": "error", "message": ...} (bad template, DLT mismatch, no balance).
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        if isinstance(body, dict) and str(body.get("type", "")).lower() == "error":
+            raise DeliveryError(f"MSG91 rejected request: {str(body.get('message', 'unknown error'))[:120]}")
         return "msg91"
 
 

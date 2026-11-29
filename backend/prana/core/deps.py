@@ -59,9 +59,10 @@ def optional_principal(request: Request, db: DB) -> Principal | None:
 
 
 def _enforce_mfa(request: Request, p: Principal) -> None:
-    if not get_settings().mfa_required or p.mfa_verified:
+    if p.mfa_verified or not (p.roles & PRIVILEGED_ROLES):
         return
-    if not (p.roles & PRIVILEGED_ROLES):
+    s = get_settings()
+    if not (s.mfa_required or (p.is_platform_admin() and s.platform_admin_require_mfa)):
         return
     # Allow only the endpoints needed to enrol MFA and to see who you are.
     allowed = ("/api/v1/auth/mfa/", "/api/v1/auth/logout", "/api/v1/me")

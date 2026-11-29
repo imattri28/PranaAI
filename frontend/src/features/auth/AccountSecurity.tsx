@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, KeyRound, LogOut, ShieldCheck, Smartphone } from 'lucide-react';
 import { ApiError, post } from '@/lib/api';
-import { homeFor, useAuth } from '@/lib/auth';
+import { homeFor, signInPathFor, useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { Session } from '@/lib/types';
 import { Alert, Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader } from '@/components/ui';
@@ -145,7 +145,7 @@ function MfaCard({ from }: { from?: string }) {
 }
 
 function PasswordCard() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const form = useForm<z.infer<typeof pwSchema>>({ resolver: zodResolver(pwSchema), defaultValues: { current_password: '', new_password: '', confirm: '' } });
@@ -156,7 +156,7 @@ function PasswordCard() {
       // The server revokes every session on password change: sign out locally and ask for the new password.
       await logout();
       qc.clear();
-      navigate('/login', { replace: true, state: { notice: 'Your password has been changed. Please sign in again with your new password.' } });
+      navigate(signInPathFor(user), { replace: true, state: { notice: 'Your password has been changed. Please sign in again with your new password.' } });
     },
     onError: (err) => {
       if (!(err instanceof ApiError)) return;
@@ -188,7 +188,7 @@ function PasswordCard() {
 }
 
 function SessionsCard() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -197,7 +197,7 @@ function SessionsCard() {
     setBusy(true);
     await logout(true);
     qc.clear();
-    navigate('/login', { replace: true, state: { notice: 'You have been signed out on all devices.' } });
+    navigate(signInPathFor(user), { replace: true, state: { notice: 'You have been signed out on all devices.' } });
   };
   return (
     <Card>

@@ -148,9 +148,56 @@ export interface Referral {
   acknowledged_at: string | null;
   responded_at: string | null;
   expires_at: string;
-  is_bed_reserved: false;
-  timeline: { from: string | null; to: string; at: string; note: string | null }[];
-  patient?: { full_name: string | null; contact_phone: string; year_of_birth: number | null; gender: string | null };
+  is_bed_reserved: boolean;
+  bed_hold: BedHold;
+  assessment: Assessment | null;
+  timeline: { from: string | null; to: string; at: string; note: string | null; kind?: ReferralEventKind }[];
+  patient?: {
+    full_name: string | null; contact_phone: string; phone_verified?: boolean; year_of_birth: number | null;
+    approx_age?: number | null; gender: string | null;
+  };
+}
+
+export type ReferralEventKind = 'STATUS' | 'CONTACTED' | 'INFO_REQUESTED' | 'NOTE' | 'BED_HELD' | 'BED_RELEASED';
+
+export interface BedHold {
+  requested: boolean;
+  resource_code: string | null;
+  resource_name: string | null;
+  held_at: string | null;
+  expires_at: string | null;
+  released_at: string | null;
+  release_reason: 'ARRIVED' | 'RELEASED' | 'EXPIRED' | 'NO_SHOW' | null;
+  active: boolean;
+}
+
+export type Urgency = 'ROUTINE' | 'URGENT' | 'EMERGENCY';
+
+/** A Find Care intake: patient-reported fields, deterministic rule output and (optional) model output, kept apart. */
+export interface Assessment {
+  id: string;
+  created_at: string;
+  reported: {
+    symptoms_text: string; symptoms_text_en?: string | null; input_mode: 'TEXT' | 'SPEECH'; language: string | null; duration: string | null;
+    severity: number | null; age_years: number | null; medical_history: string | null; medications: string | null;
+    allergies: string | null;
+  };
+  rules: { version: string; clinical_review_status: string; red_flags: { code: string; message: string }[] };
+  model: {
+    provider: string; name: string | null; status: 'OK' | 'UNAVAILABLE' | 'INVALID_OUTPUT' | 'DISABLED';
+    latency_ms: number | null; error: string | null;
+    extraction: {
+      symptoms: { name: string; body_site?: string; onset?: string }[];
+      duration_text: string | null; severity_text: string | null; urgency_indicators: string[];
+      need_code: string | null; urgency: Urgency; follow_up_questions: string[]; summary_en: string | null;
+      language_detected: string | null;
+    } | null;
+  };
+  decision: {
+    urgency: Urgency; basis: string[]; model_flagged_emergency?: boolean;
+    need: { code: string; label: string; specialty: string | null; services: string[]; resources: string[] } | null;
+  };
+  disclaimer: string;
 }
 
 export interface MatchResult {
@@ -159,6 +206,8 @@ export interface MatchResult {
   distance_km: number;
   estimated_road_km: number;
   estimated_travel_minutes: number;
+  /** "osrm" = road route on the J&K OpenStreetMap network; "estimate" = straight-line estimate. */
+  travel_source?: 'osrm' | 'estimate';
   factors: Record<string, { weight: number; value: number; points: number }>;
   resources: ResourceState[];
   specialist_status: string;
@@ -172,8 +221,31 @@ export interface DiscoverResponse {
   results: MatchResult[];
   excluded_count: number;
   radius_km: number;
-  method: { type: string; ruleset: string; clinical_review_status: string; weights: Record<string, number> };
+  /** Real hospitals listed in OpenStreetMap that are not on Prana AI (no availability data). */
+  directory: DirectoryFacility[];
+  routing: { source: 'osrm' | 'estimate' | null; note: string };
+  method: { type: string; ruleset: string; clinical_review_status: string; weights: Record<string, number>; urgency?: string };
   disclaimer: string;
+}
+
+export interface DirectoryFacility {
+  id: string;
+  name: string;
+  facility_type: string;
+  ownership: 'PUBLIC' | 'PRIVATE' | null;
+  district: string;
+  address: string | null;
+  phone: string | null;
+  website: string | null;
+  emergency: boolean | null;
+  location: { lat: number; lon: number };
+  distance_km: number;
+  estimated_road_km: number;
+  estimated_travel_minutes: number;
+  travel_source: 'osrm' | 'estimate';
+  source: string;
+  source_ref: string;
+  attribution: string;
 }
 
 export interface Ruleset {

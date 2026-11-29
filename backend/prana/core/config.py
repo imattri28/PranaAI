@@ -9,9 +9,9 @@ from __future__ import annotations
 import base64
 import hashlib
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "test", "staging", "production"]
@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     field_encryption_key: str | None = Field(None, alias="FIELD_ENCRYPTION_KEY")
     cookie_secure: bool = Field(False, alias="COOKIE_SECURE")
     require_mfa: bool | None = Field(None, alias="PRANA_REQUIRE_MFA")
+    # Platform operators always need TOTP, in every environment (refused off in staging/production).
+    platform_admin_require_mfa: bool = Field(True, alias="PLATFORM_ADMIN_REQUIRE_MFA")
 
     # --- Login protection ---
     max_failed_logins: int = 5
@@ -59,6 +61,9 @@ class Settings(BaseSettings):
     msg91_auth_key: str | None = Field(None, alias="MSG91_API_KEY")
     msg91_otp_template_id: str | None = Field(None, alias="MSG91_OTP_TEMPLATE_ID")
     msg91_sender: str = Field("PRANAI", alias="MSG91_SENDER")
+    # DEVELOPMENT ONLY: return the OTP in the API response when OTP_PROVIDER=console, so local sign-in works
+    # without an SMS gateway. Ignored unless PRANA_ENV=development; refused in staging/production.
+    otp_dev_echo: bool = Field(False, alias="OTP_DEV_ECHO")
 
     # --- Notifications ---
     email_provider: Literal["console", "smtp"] = Field("console", alias="EMAIL_PROVIDER")
@@ -76,7 +81,34 @@ class Settings(BaseSettings):
     rl_login: tuple[int, int] = (10, 300)
     rl_ingest: tuple[int, int] = (600, 60)
 
+    # --- Symptom understanding model (patient intake) ---
+    # auto = Gemini if GEMINI_API_KEY is set, else Ollama if OLLAMA_URL is set, else rules only.
+    triage_model_provider: Literal["auto", "gemini", "ollama", "rules"] = Field("auto", alias="TRIAGE_MODEL_PROVIDER")
+    gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
+    ollama_url: str | None = Field(None, alias="OLLAMA_URL")
+    ollama_model: str = Field("qwen2.5:3b", alias="OLLAMA_MODEL")
+    triage_model_timeout_seconds: float = Field(30.0, alias="TRIAGE_MODEL_TIMEOUT_SECONDS")
+
+    # --- Maps, routing, speech (self-hosted; see scripts/prepare_maps.sh) ---
+    osrm_url: str | None = Field(None, alias="OSRM_URL")
+    osrm_timeout_seconds: float = Field(4.0, alias="OSRM_TIMEOUT_SECONDS")
+    # OSRM assumes free-flowing traffic; hill roads, checkpoints and weather are slower.
+    route_time_factor: float = Field(1.3, alias="ROUTE_TIME_FACTOR", ge=1.0, le=3.0)
+    speech_url: str | None = Field(None, alias="SPEECH_URL")
+    speech_timeout_seconds: float = Field(60.0, alias="SPEECH_TIMEOUT_SECONDS")
+
+    # --- Patient sign-in with Google (OAuth 2.0 / OpenID Connect). Empty = the button is hidden. ---
+    google_oauth_client_id: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_ID")
+    google_oauth_client_secret: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_SECRET")
+
+    # --- ABDM / ABHA (requires NHA sandbox or production onboarding; disabled until configured) ---
+    abdm_mode: Literal["disabled", "sandbox", "production"] = Field("disabled", alias="ABDM_MODE")
+    abdm_client_id: str | None = Field(None, alias="ABDM_CLIENT_ID")
+    abdm_client_secret: str | None = Field(None, alias="ABDM_CLIENT_SECRET")
+
     # --- Domain policy ---
+    bed_hold_minutes: int = Field(60, alias="BED_HOLD_MINUTES")
     default_freshness_minutes: int = Field(60, alias="DEFAULT_FRESHNESS_MINUTES")
     referral_expiry_minutes: int = Field(120, alias="REFERRAL_EXPIRY_MINUTES")
     discovery_max_radius_km: float = 300.0
@@ -87,6 +119,16 @@ class Settings(BaseSettings):
     trust_proxy: bool = Field(False, alias="PRANA_TRUST_PROXY")
     public_app_url: str = Field("http://localhost:3000", alias="PUBLIC_APP_URL")
     inline_dispatch: bool | None = Field(None, alias="PRANA_INLINE_DISPATCH")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_comment_values(cls, data: Any) -> Any:
+        # An empty value (`KEY=` passed through by Compose as "") means "use the default". So does
+        # `KEY=     # comment`, which Compose delivers as the value "# comment": never use that as a setting.
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items()
+                    if not (isinstance(v, str) and (not v.strip() or v.lstrip().startswith("#")))}
+        return data
 
     @field_validator("database_url")
     @classmethod
@@ -127,6 +169,10 @@ class Settings(BaseSettings):
             problems.append("OTP_PROVIDER=console is development-only")
         if self.sms_provider == "console" or self.email_provider == "console":
             problems.append("SMS_PROVIDER/EMAIL_PROVIDER=console are development-only")
+        if self.otp_dev_echo:
+            problems.append("OTP_DEV_ECHO is development-only")
+        if not self.platform_admin_require_mfa:
+            problems.append("PLATFORM_ADMIN_REQUIRE_MFA cannot be disabled")
         if not self.cookie_secure:
             problems.append("COOKIE_SECURE must be true behind HTTPS")
         if not self.cors_origins.strip():
