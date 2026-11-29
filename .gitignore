@@ -9,3 +9,16 @@ __pycache__/
 .pytest_cache/
 frontend/node_modules/
 frontend/dist/
+
+osrm-data/
+
+# Reference material & local scratch (never commit)
+*_CAREGRID_*.docx
+README.txt
+test_run*.txt
+apply_fix.py
+add_fixture.py
+verify_req.py
+original_test_phase2.py
+.env
+data/

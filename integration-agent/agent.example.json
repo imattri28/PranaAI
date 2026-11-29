@@ -1,0 +1,19 @@
+{
+  "api_base": "https://prana.example.org",
+  "export_file": "C:/HMIS/exports/bed_census.csv",
+  "interval_seconds": 300,
+  "spool_dir": "./spool",
+  "mapping": {
+    "name_column": "Ward",
+    "total_column": "Sanctioned",
+    "occupied_column": "Occupied",
+    "reserved_column": "Blocked",
+    "out_of_service_column": "UnderMaintenance",
+    "resource_codes": {
+      "Medical ICU": "ICU_BED",
+      "General Ward": "GENERAL_BED",
+      "Casualty": "EMERGENCY_BED",
+      "Ventilators": "VENTILATOR"
+    }
+  }
+}

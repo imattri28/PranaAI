@@ -14,6 +14,27 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 import main as app_module  # noqa: E402
+import patient_auth as pat  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def fresh_auth_state(monkeypatch):
+    """Ensure fresh patient_auth and rate_limiter state for each test."""
+    import importlib
+    import patient_auth as pat
+    import auth_sessions as ses
+    import rate_limiter as rl
+
+    # Reset CREDENTIALS, sessions, and rate limiter
+    pat.CREDENTIALS.clear()
+    ses._MEM.clear()
+    rl._default._mem.clear()
+
+    yield
+    # Cleanup after test
+    pat.CREDENTIALS.clear()
+    ses._MEM.clear()
+    rl._default._mem.clear()
 
 
 @pytest.fixture(scope="module")
@@ -234,25 +255,40 @@ def test_patient_signup_and_login(client):
     r = client.post("/api/patient/login", json={"email": "ravi@prana.ai", "password": "WrongPass"})
     assert r.status_code == 401
 
-    # me endpoint
+    # verify email (bypass mock email), then me endpoint
+    if "ravi@prana.ai" in pat.CREDENTIALS:
+        pat.CREDENTIALS["ravi@prana.ai"]["email_verified"] = 1
     r = client.get("/api/patient/me", headers=_auth(tok))
     assert r.status_code == 200, r.text
     assert r.json()["email"] == "ravi@prana.ai"
 
 
 def _patient_token(client, email, password, name, phone="9876543210"):
-    client.post("/api/patient/signup", json={
+    # Sign up a new patient
+    r = client.post("/api/patient/signup", json={
         "email": email, "password": password, "name": name,
         "phone": phone, "age": 30, "gender": "male",
     })
+    # Report signup failure explicitly rather than hiding it behind a login failure
+    assert r.status_code == 200, f"Signup failed: {r.text}"
+    # Note: Do NOT manually set email_verified here — the signup flow sets
+    # email_verified=0 for new registrations. Login works with unverified accounts
+    # (backward-compatible behavior), and email verification is handled by the
+    # verify_email endpoint.
     r = client.post("/api/patient/login", json={"email": email, "password": password})
-    assert r.status_code == 200, r.text
+    assert r.status_code == 200, f"Login failed: {r.text}"
     return r.json()["token"]
 
 
 def test_patient_lock_scoping_and_release(client):
+    # Sign up and log in patients; then verify their emails so they can hold locks
     alice_tok = _patient_token(client, "alice@prana.ai", "Password123", "Alice", phone="9876543210")
     bob_tok = _patient_token(client, "bob@prana.ai", "Password123", "Bob", phone="9876543211")
+    # Verify both patients' emails so they can hold locks (test-only helper)
+    if "alice@prana.ai" in pat.CREDENTIALS:
+        pat.CREDENTIALS["alice@prana.ai"]["email_verified"] = 1
+    if "bob@prana.ai" in pat.CREDENTIALS:
+        pat.CREDENTIALS["bob@prana.ai"]["email_verified"] = 1
 
     # Alice locks a bed at H-KATRA-NSH (scope to her email)
     r = client.post("/api/sos/dispatch", json={
