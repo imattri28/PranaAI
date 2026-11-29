@@ -9,8 +9,10 @@ Jobs (single process; safe to run several replicas because every job uses row lo
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import time
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -26,6 +28,7 @@ from .resources.models import OutboxEvent, ResourceInventory
 
 log = logging.getLogger("prana.worker")
 _running = True
+HEARTBEAT = Path(os.environ.get("PRANA_WORKER_HEARTBEAT", "/tmp/prana-worker-heartbeat"))  # noqa: S108
 
 
 def raise_stale_alerts(db) -> int:
@@ -89,6 +92,7 @@ def main() -> None:
                 while dispatch_pending(db):
                     pass
             run_periodic(last)
+            HEARTBEAT.touch()  # liveness signal for the container healthcheck
         except Exception:  # keep the worker alive; the DB may be restarting
             log.exception("worker_iteration_failed")
             time.sleep(2)

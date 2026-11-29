@@ -53,6 +53,12 @@ services:
     environment:
       <<: *platform-env
     command: ["python", "-m", "prana.worker"]
+    healthcheck:   # the worker has no HTTP server: healthy while its loop keeps touching the heartbeat file
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/prana-worker-heartbeat') < 60 else 1)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       prana-backend:
         condition: service_healthy
