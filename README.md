@@ -39,7 +39,9 @@ but their old web app (with its separate staff sign-in) is no longer mounted.
 
 ```bash
 cp .env.example .env                      # defaults work for local development
-docker compose up -d --build              # postgres, redis, api, worker, web
+sh scripts/prepare_maps.sh                # once: J&K road graph, offline map, OpenStreetMap hospitals (~5 min)
+docker compose up -d --build              # postgres, redis, api, worker, web, osrm, ollama, speech
+docker compose exec prana-backend python -m prana.cli import-osm-hospitals   # real J&K hospitals (listing only)
 docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYNTHETIC demo data
 ```
 

@@ -35,6 +35,17 @@ OPD booking, patient records, family circle, low-bandwidth SMS/USSD mode (they r
 hospital set, not on verified v1 hospitals). Field-level publishing controls per hospital are not built; what is
 published today is fixed and listed on the hospital overview.
 
+### Update (2026-11-30, maps, local AI, merged Find Care)
+
+Done: emergency merged into Find Care (one entry point; call buttons need no sign-in); offline J&K basemap and OSRM
+road routing from OpenStreetMap (`scripts/prepare_maps.sh`); urgency-specific ranking weights; 337 real J&K
+hospitals listed from OpenStreetMap (no availability claimed); local Whisper speech-to-text with Hindi/Urdu
+translation; local `qwen2.5:3b` symptom model (GPU optional) with one-level urgency cap; `scripts/eval_triage.py`.
+
+Still open: OPD booking, patient records, family circle and low-bandwidth SMS/USSD from the legacy web app; field-level
+publishing controls; real SMS (MSG91 + DLT); ABDM sandbox; few OpenStreetMap hospitals have phone numbers — a
+verified directory (e.g. NHA Health Facility Registry, once integrated) should replace or enrich it.
+
 Next engineering priorities: browser end-to-end tests (Playwright) for the main journeys, Hindi localisation,
 retention jobs (DATABASE.md §5) after legal review, migrating the remaining legacy `/api/*` endpoints.
 

@@ -93,48 +93,52 @@ Limitation: referral status SMS are free text and DLT requires a registered temp
 MSG91 those SMS are recorded as failed deliveries; the in-app notifications still work. Register DLT templates
 for them and map each notification kind to a template before relying on SMS updates.
 
-## 3. Find Care intake
+## 3. Find Care intake (one entry point, two modes)
 
-1. **Sign in** (OTP). Find Care, results and hospital request pages require a patient session.
+Find Care is the only patient entry point. The top of the page switches between **I need care** and
+**Emergency — help now**; `/emergency` and every "Emergency"/"SOS" button open the second mode. The 112 / 108 /
+14416 call buttons are on the sign-in page itself and in the top strip of every page: calling never needs an account.
+
+1. **Sign in** (OTP). Find Care, results and hospital pages require a patient session.
 2. **Your details** — prefilled, never invented: the OTP-verified mobile number (badge "Verified by OTP") and
    the saved profile (name, year of birth, gender), editable in place and saved to the profile.
 3. **ABHA** — shown with its real status from `GET /patients/me/abha` (see §5). The legacy mock
    `/api/abha/{id}` is never used here.
-4. **Symptoms** — typed, or spoken through the browser's speech recognition (English, Hindi or Urdu; ported
-   from the original emergency triage wizard; audio is handled by the browser's speech service and only the
-   text is sent), with quick-pick chips, duration, severity (1–10) and optional history, medicines and allergies.
-   The clinical red-flag rules run **on every keystroke in the browser**, so emergency guidance (112/108) never
-   waits for the server or a model.
+4. **Symptoms** — typed, or spoken (§7) in English, Hindi or Urdu, with quick-pick chips, duration, severity
+   (1–10) and optional history, medicines and allergies. The clinical red-flag rules run **on every keystroke in the
+   browser** (and on the English translation of spoken Hindi/Urdu), so emergency guidance never waits for a server.
 5. **Location** — current location (after an explanation) or district.
-6. Submit → `POST /triage/assessments` stores the intake and returns the combined result → results page.
+6. Submit → `POST /triage/assessments` stores the intake → results with map and road routes (§6).
+
+**Emergency mode** puts the call buttons first, asks for location immediately, makes the description optional,
+searches 150 km for emergency care, and on the results shows the nearest hospitals *by road* first, with a callout
+when an unconnected hospital is much closer than any connected one. Requests from this mode are sent as EMERGENCY
+with a bed-hold request.
 
 ### 3.1 How an assessment is decided (`prana/triage`)
 
-| Step | Source | Can change urgency? |
+| Step | Source | Effect |
 |---|---|---|
-| Red-flag rules (`matching/rules.py`, version `2026.11-draft`, **pending clinical review**) | deterministic | sets EMERGENCY when a warning sign matches |
-| Patient severity ≥ 8/10 | deterministic | raises to at least URGENT |
-| Symptom model (Gemini or Ollama) | language model, labelled "AI-generated" | may **raise** urgency; never lowers it |
-| Need (type of care) | red flag's need always wins; else the model's suggestion if it is one of the allowed codes; else the rules' keyword hint | — |
+| Red-flag rules (`matching/rules.py`, version `2026.11-draft`, **pending clinical review**) | deterministic | EMERGENCY when a warning sign matches; the red flag's type of care wins |
+| Keyword rules (`rules.interpret`) | deterministic | type of care when no red flag (e.g. "fever" → general consultation) |
+| Patient severity ≥ 8/10 | deterministic | at least URGENT |
+| Symptom model (local Ollama or Gemini) | language model, labelled "AI-generated" | may raise urgency by **one level**, never lower it, and **never to EMERGENCY on its own**; if it thinks it is an emergency the patient sees "call 112/108 if worried" (`model_flagged_emergency`) |
+| Model's type of care | language model | used only when the rules found none, and never an emergency-only type without a red flag |
 
-The model only structures what the patient said (symptoms, body site, onset, duration, urgency indicators,
-follow-up questions, an English summary for staff). Its output is validated against a schema; anything outside
-the allowed values is dropped, never guessed. If the model is unreachable, misconfigured or returns invalid output,
-the rules result is used and the screen says so. Nothing is presented as a diagnosis.
+The model structures what the patient said (symptoms in English, body site, onset, duration, urgency indicators,
+follow-up questions, an English summary for staff). Output is validated against a schema (Ollama structured
+output); anything outside the allowed values is dropped. If the model is unreachable or returns invalid output, the
+rules result is used and the screen says so. Nothing is presented as a diagnosis.
 
-Model configuration (`.env`):
+**Evaluation (2026-11-30, 14 mixed English/Hinglish/Hindi cases, live pipeline):** `qwen2.5:3b` on the RTX 3050
+— 14/14 urgency and type of care within the expected range, ~2–3 s per case after warm-up. `qwen2.5:7b` — 13/14,
+8–13 s, and it mistranslated Hindi body parts ("pet dard" → chest pain). The 3B model is the default. Symptom names
+from the 3B model are sometimes left untranslated ("pet dard"); they are labelled AI-generated and never drive
+urgency. Re-run `python scripts/eval_triage.py` (development stack) before changing the model, prompt or policy.
 
-```
-TRIAGE_MODEL_PROVIDER=auto      # auto | gemini | ollama | rules
-GEMINI_API_KEY=<Google AI Studio key>
-GEMINI_MODEL=gemini-2.5-flash
-OLLAMA_URL=                     # e.g. http://host.docker.internal:11434 for a local model
-TRIAGE_MODEL_TIMEOUT_SECONDS=8
-```
-
-`GET /api/v1/triage/status` shows which engine is active (no secrets). Note: the `GEMINI_API_KEY` in this
-repository's local `.env` was never a key; it was the text of an inline comment (see §2). Put a real key there
-to enable model-based extraction; until then the platform runs on the rules and labels it.
+Model configuration (`.env`): `TRIAGE_MODEL_PROVIDER=auto` uses Gemini when `GEMINI_API_KEY` is set (the key in
+this repository's local `.env` was never a key — it was comment text, see §2), otherwise the bundled `ollama`
+service with `OLLAMA_MODEL=qwen2.5:3b`. `GET /api/v1/triage/status` shows the active engine.
 
 ## 4. Requests, bed holds and the hospital inbox
 
@@ -169,12 +173,49 @@ What is needed: sandbox credentials, then a connector implementing ABDM's ABHA v
 by ABDM) and profile fetch, tested end-to-end against the sandbox before `available` can become true. Follow the
 current API documentation on the ABDM sandbox portal; it changes between versions.
 
-## 6. Emergency page
+## 6. Maps, road routes and real hospitals
 
-`/emergency` is public and needs no sign-in: call buttons (112, 108, Tele-MANAS 14416), the same red-flag
-check (typed or spoken), and the nearest verified emergency departments with phone numbers and reported
-availability (always with freshness). It never claims an ambulance was dispatched or a bed booked. Signed-in
-patients can go from a hospital card straight to an emergency request with a bed-hold request.
+`sh scripts/prepare_maps.sh` (once, ~5 minutes, needs Docker) downloads OpenStreetMap data for northern India from
+Geofabrik and builds, all from the same data:
 
-The previous emergency web app (role switcher, ER staff sign-in, ER dashboard, clinic desk, ambulance tracker)
-is no longer mounted. Its backend (`/api/*`) still runs unchanged; see `LEGACY_EMERGENCY_SPEC.md`.
+| Output | Used by |
+|---|---|
+| `osrm-data/region.osrm*` — J&K road graph (bounding box 73.3–77.0 E, 32.2–35.2 N, car profile) | `osrm` service: travel times for ranking (`/table`) and route lines (`GET /api/v1/route`) |
+| `map-data/jk.pmtiles` — offline vector basemap, zoom 0–14 (~60 MB, Protomaps build) | web container at `/maps/jk.pmtiles`; the map makes **no external tile requests** |
+| `map-data/jk-hospitals.geojsonseq`, `jk-districts.geojsonseq` | `python -m prana.cli import-osm-hospitals` |
+
+Travel times: OSRM free-flow time × `ROUTE_TIME_FACTOR` (1.3, hill roads), labelled "road route, estimate". When
+OSRM is down or a point is more than 2 km from any known road, a straight-line estimate is used and labelled as such.
+A J&K administrative-boundary clip was tried first and rejected: it dropped ~70 % of roads (37k of 123k ways) and
+produced impossible routes. Ranking weights now depend on urgency (`matching/service.py`): for routine care travel
+time weighs most, so a 3-minute hospital is no longer ranked below a 79-minute one because of a specialist.
+
+**Real hospitals.** `import-osm-hospitals` imports hospitals mapped in OpenStreetMap that lie inside a J&K district
+boundary (PostGIS point-in-polygon; 2026-11-29: 337 imported, 144 outside J&K and 19 unnamed skipped). They live in
+`directory_facilities`, separate from platform hospitals (tenants): no portal, no staff, **no availability**. Patients
+see them as "Other hospitals nearby — not connected to Prana AI, call before you go", with road time, phone where
+mapped (few are) and directions. Types are read from names and labelled as such; the same hospital mapped twice is
+shown once. A listing within 250 m of an onboarded real (non-synthetic) hospital is linked to it and no longer shown
+separately. Data © OpenStreetMap contributors, ODbL — keep the attribution. Re-run both commands to refresh.
+
+## 7. Speech input
+
+Recording uses the browser's `MediaRecorder` (Chrome, Edge, Firefox, Safari) and is transcribed by the bundled
+`speech` service (faster-whisper `small`, int8 on CPU; ~2 s for a 7 s clip). For Hindi and Urdu it also returns an
+English translation, shown to the patient and used by the safety rules (which do not cover Urdu script). Audio is
+processed in memory and never stored. If the server cannot transcribe, the browser's own speech recognition is used
+where it exists; otherwise the page says voice is unavailable. The engine choice waits for the server check, so a fast
+tap no longer falls back to the browser engine (the cause of "speech not working" in Brave/Firefox and on networks
+that block Google's speech service). The microphone needs `https` (or `localhost`).
+
+## 8. Local AI services
+
+| Service | Model | Size | Where |
+|---|---|---|---|
+| `ollama` | `qwen2.5:3b` (pulled on first start) | 1.9 GB | GPU with `docker-compose.gpu.yml` (set `COMPOSE_FILE`), else CPU (~5–10× slower) |
+| `speech` | faster-whisper `small` (downloaded on first start) | ~480 MB | CPU |
+
+Both start with `docker compose up -d`. The first request after a restart loads the model (~15 s).
+
+The previous standalone emergency web app (role switcher, ER staff sign-in, ER dashboard, clinic desk, ambulance
+tracker) is no longer mounted. Its backend (`/api/*`) still runs unchanged; see `LEGACY_EMERGENCY_SPEC.md`.
