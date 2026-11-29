@@ -30,7 +30,9 @@ test('care mode: Hinglish routine intake → assessment, hospitals, map', async 
 
   // Route to the first hospital.
   await page.getByRole('button', { name: 'Route' }).first().click();
-  await expect(page.getByText(/road route, hill-adjusted estimate|straight-line estimate/)).toBeVisible();
+  // The map's own route label (unique on the page); without OSRM it honestly says routing is unavailable.
+  await expect(page.getByText(/\((road route, hill-adjusted estimate|straight-line estimate — road routing unavailable)\)/))
+    .toBeVisible();
   await expect(page.locator('path.leaflet-interactive').first()).toBeAttached();
   if (await offlineMapInstalled(request)) expect(tiles, 'offline basemap should avoid external tiles').toEqual([]);
   expect(errors).toEqual([]);
