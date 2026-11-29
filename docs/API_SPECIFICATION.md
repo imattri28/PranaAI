@@ -187,6 +187,9 @@ The authoritative list is `/openapi.json` filtered to `/api/v1`. **Auth** values
 | GET | `/health` | public | `{status: ok/degraded, version, environment, checks.database{ok, latency_ms, migration}, checks.redis}`. 503 when degraded |
 | POST | `/auth/otp/request` | public | Body `phone` → `{sent, delivery, expires_in, resend_after, dev_code?}`. `sent` is true only when an SMS gateway accepted the message; `delivery` is `sms` or `development_log`; `dev_code` only with `OTP_DEV_ECHO` in development. `503 OTP_DELIVERY_FAILED` when the gateway refuses |
 | POST | `/auth/otp/verify` | public | Body `phone, code, full_name?, accept_terms` → `SessionOut` (`access_token, expires_in, mfa_verified, user, is_new_user`) |
+| GET | `/auth/providers` | public | `{phone, email, google}`: patient sign-in methods available |
+| POST | `/auth/email/request`, `/auth/email/verify` | public | Same contract as `/auth/otp/*` with `email` instead of `phone` (`delivery: email`). Patients only |
+| GET | `/auth/oauth/google/start`, `/auth/oauth/google/callback` | public | Google OpenID Connect (code + PKCE). Query `return_to` (in-app path). Success: session cookies + 303 to `return_to`; failure: 303 to `/care/login?oauth_error=CODE` |
 | POST | `/auth/login` | public | Body `email, password, portal?` (`organisation` = Hospital & authority sign-in, `platform` = operators) → `SessionOut` or `{mfa_required, mfa_token}`. `403 USE_PLATFORM_SIGN_IN` / `USE_ORGANISATION_SIGN_IN` when the account belongs to the other page |
 | POST | `/auth/mfa/verify` | public (challenge) | Body `mfa_token, code` → `SessionOut` |
 | POST | `/auth/mfa/setup` | user | → `{secret, otpauth_uri}`. `409 MFA_ALREADY_ENABLED` |

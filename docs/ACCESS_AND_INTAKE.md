@@ -93,6 +93,33 @@ Limitation: referral status SMS are free text and DLT requires a registered temp
 MSG91 those SMS are recorded as failed deliveries; the in-app notifications still work. Register DLT templates
 for them and map each notification kind to a template before relying on SMS updates.
 
+### 2.3 Email code and Google sign-in (free alternatives to SMS)
+
+Patients can also sign in with a one-time **email** code (same protections as phone codes: HMAC-stored, 5-minute
+expiry, 5 attempts, resend cooldown, per-address and per-IP limits) or **Continue with Google** (OAuth 2.0 /
+OpenID Connect, authorization code + PKCE on the server; `state`, `nonce` and the PKCE verifier in a signed 10-minute
+cookie; Google's ID token checked for signature, audience, issuer, expiry, nonce and `email_verified`). Both create
+or reuse a PATIENT account keyed by verified email (Google accounts are also linked by Google's stable `sub` in
+`user_identities`) and issue the normal Prana AI session. Accounts with **any** organisation role — hospital staff
+included — are refused on these routes and on phone OTP (`STAFF_LOGIN_REQUIRED`); they use password + TOTP.
+Patients without a verified phone must give a contact number when sending a request; hospitals see it as not
+verified.
+
+**Free email delivery with Gmail:** turn on 2-Step Verification on a Gmail account, create an App password
+(Google Account → Security → App passwords), then in `.env`:
+`EMAIL_PROVIDER=smtp`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER=<the gmail address>`,
+`SMTP_PASS=<the 16-character app password>`, `SMTP_FROM=<the gmail address>`; restart `prana-backend`. Gmail allows
+roughly 500 messages a day from a personal account — enough for a pilot, not for production (use a transactional
+email service then).
+
+**Google sign-in:** Google Cloud console → APIs & Services → OAuth consent screen (External; app name, support
+email; scopes `openid`, `email`, `profile`) → Credentials → Create OAuth client ID → *Web application*, Authorised
+redirect URI `http://localhost:3000/api/v1/auth/oauth/google/callback` (and your production URL later, which must be
+https). Put the client ID and secret in `.env` as `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET`, keep
+`PUBLIC_APP_URL` matching the redirect URI's origin, and restart `prana-backend`. The button appears only when both
+are set (`GET /api/v1/auth/providers`). While the consent screen is in "Testing", add the Google accounts allowed to
+sign in as test users.
+
 ## 3. Find Care intake (one entry point, two modes)
 
 Find Care is the only patient entry point. The top of the page switches between **I need care** and
