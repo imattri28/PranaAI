@@ -105,7 +105,7 @@ export async function requestOtp(phone: string) {
 export interface OtpRequestResult {
   /** True only when a real SMS gateway accepted the message. */
   sent: boolean;
-  delivery: 'sms' | 'development_log';
+  delivery: 'sms' | 'email' | 'development_log';
   expires_in: number;
   resend_after: number;
   /** Development only (OTP_DEV_ECHO): the code itself, because no SMS was sent. */

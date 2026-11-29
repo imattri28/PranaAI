@@ -42,7 +42,8 @@ export function ResultsMap({ origin, results, directory = [], selected, onSelect
     routeLayer.current = L.layerGroup().addTo(map);
     markers.current = L.layerGroup().addTo(map);
     mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+    // Stop any running zoom/pan animation first: removing a map mid-animation makes Leaflet throw.
+    return () => { map.stop(); map.off(); map.remove(); mapRef.current = null; };
   }, []);
 
   useEffect(() => {
@@ -89,8 +90,8 @@ export function ResultsMap({ origin, results, directory = [], selected, onSelect
         .bindPopup(popup(d.name, `About ${formatMinutes(d.estimated_travel_minutes)} by road · not on Prana AI, no live availability`,
           [['Show route', () => cbs.current.onSelect(t)]])).addTo(layer);
     });
-    if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 13 });
-    else map.setView([origin.lat, origin.lon], 11);
+    if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 13, animate: false });
+    else map.setView([origin.lat, origin.lon], 11, { animate: false });
   }, [origin.lat, origin.lon, origin.place, results, directory]);
 
   useEffect(() => {

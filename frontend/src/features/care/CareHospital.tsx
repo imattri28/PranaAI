@@ -107,7 +107,7 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
   });
   const minUrgency: Urgency = assessment.data?.decision.urgency ?? 'ROUTINE';
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, watch, setValue, setError, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       need: initialNeed, urgency: initialUrgency === 'EMERGENCY' || initialUrgency === 'URGENT' ? initialUrgency : 'ROUTINE',
@@ -184,7 +184,14 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
   return (
     <Card>
       <CardHeader title="Ask this hospital to confirm" subtitle="Hospital staff will see your request and reply here. You will also get a notification." />
-      <form className="space-y-4 p-5" onSubmit={handleSubmit((v) => submit.mutate(v))} noValidate>
+      <form className="space-y-4 p-5" onSubmit={handleSubmit((v) => {
+        // Patients who signed in by email or Google have no verified phone: the hospital still needs one to call.
+        if (!user.phone && !v.contact_phone.trim()) {
+          setError('contact_phone', { message: 'Enter a phone number the hospital can call' });
+          return;
+        }
+        submit.mutate(v);
+      })} noValidate>
         {notice}
         <Field label="What do you need?" htmlFor="need" hint="Helps the hospital check the right beds, equipment and specialist.">
           <Select id="need" {...register('need')} disabled={ruleset.isPending}>
@@ -220,8 +227,9 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
           hint="Briefly describe the problem. Do not include information you do not want the hospital to see.">
           <Textarea id="note" rows={3} maxLength={1000} {...register('note')} />
         </Field>
-        <Field label="Phone number the hospital should call (optional)" htmlFor="contact_phone" error={errors.contact_phone?.message}
-          hint={user.phone ? `Leave blank to use ${user.phone}.` : 'Leave blank to use your sign-in number.'}>
+        <Field label={user.phone ? 'Phone number the hospital should call (optional)' : 'Phone number the hospital should call'} htmlFor="contact_phone"
+          required={!user.phone} error={errors.contact_phone?.message}
+          hint={user.phone ? `Leave blank to use ${user.phone} (verified).` : 'You signed in with email, so this number is not verified; the hospital will see that.'}>
           <Input id="contact_phone" type="tel" inputMode="tel" autoComplete="tel" {...register('contact_phone')} aria-invalid={!!errors.contact_phone} />
         </Field>
         <div>

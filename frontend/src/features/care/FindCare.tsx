@@ -221,8 +221,12 @@ export default function FindCare() {
               <>
                 <dl className="grid gap-3 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs font-medium text-[var(--text-faint)]">Mobile number</dt>
-                    <dd className="flex items-center gap-1.5 font-medium">{user?.phone ?? '—'}{user?.phone && <Badge tone="success" icon={<BadgeCheck className="size-3.5" aria-hidden />}>Verified by OTP</Badge>}</dd>
+                    <dt className="text-xs font-medium text-[var(--text-faint)]">{user?.phone ? 'Mobile number' : 'Signed in as'}</dt>
+                    <dd className="flex flex-wrap items-center gap-1.5 font-medium">
+                      {user?.phone ?? user?.email ?? '—'}
+                      {(user?.phone || user?.email) && <Badge tone="success" icon={<BadgeCheck className="size-3.5" aria-hidden />}>{user?.phone ? 'Verified by OTP' : 'Verified email'}</Badge>}
+                    </dd>
+                    {!user?.phone && <dd className="mt-0.5 text-xs text-[var(--text-muted)]">You will add a phone number for the hospital when you send a request.</dd>}
                   </div>
                   {!editDetails && (
                     <>
