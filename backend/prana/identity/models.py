@@ -90,9 +90,12 @@ class RefreshToken(Base, UUIDPk):
 
 
 class OtpChallenge(Base, UUIDPk):
+    """A one-time sign-in code sent to a phone (SMS) or an email address. Only its HMAC is stored."""
+
     __tablename__ = "otp_challenges"
 
-    phone: Mapped[str] = mapped_column(String(16), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(16))
+    email: Mapped[str | None] = mapped_column(String(254))
     purpose: Mapped[str] = mapped_column(String(24), nullable=False, default="LOGIN")
     code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -101,4 +104,27 @@ class OtpChallenge(Base, UUIDPk):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (Index("ix_otp_challenges_phone_created", "phone", "created_at"),)
+    __table_args__ = (
+        Index("ix_otp_challenges_phone_created", "phone", "created_at"),
+        Index("ix_otp_challenges_email_created", "email", "created_at"),
+        CheckConstraint("(phone IS NULL) <> (email IS NULL)", name="one_destination"),
+    )
+
+
+class UserIdentity(Base, UUIDPk):
+    """An external sign-in identity (OAuth 2.0 / OpenID Connect) linked to a patient account."""
+
+    __tablename__ = "user_identities"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"),
+                                               nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)  # google
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)  # the provider's stable user id ("sub")
+    email: Mapped[str | None] = mapped_column(String(254))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("provider IN ('google')", name="provider_valid"),
+        Index("uq_user_identities_provider_subject", "provider", "subject", unique=True),
+    )

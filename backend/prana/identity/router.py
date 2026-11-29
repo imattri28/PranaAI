@@ -4,7 +4,8 @@ import secrets
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Cookie, Header, Request, Response
+from fastapi import APIRouter, Cookie, Header, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -12,9 +13,9 @@ from ..core import ratelimit
 from ..core.config import get_settings
 from ..core.context import current_client_ip
 from ..core.deps import DB, CurrentPrincipal, OptionalPrincipal
-from ..core.errors import NotAuthenticated, PermissionDenied
+from ..core.errors import AppError, NotAuthenticated, PermissionDenied
 from ..core.security import constant_time_equals, create_jwt
-from . import service
+from . import patient_login, service
 from .models import User
 
 router = APIRouter(tags=["auth"])
@@ -31,6 +32,17 @@ class OtpRequest(BaseModel):
 
 class OtpVerify(BaseModel):
     phone: str = Field(min_length=10, max_length=16)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    full_name: str | None = Field(None, max_length=160)
+    accept_terms: bool = False
+
+
+class EmailCodeRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class EmailCodeVerify(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     full_name: str | None = Field(None, max_length=160)
     accept_terms: bool = False
@@ -152,6 +164,72 @@ def otp_verify(body: OtpVerify, request: Request, response: Response, db: DB):
     tokens, created = service.verify_otp(db, phone, body.code, full_name=body.full_name,
                                          accept_terms=body.accept_terms, user_agent=_ua(request))
     return _session(response, tokens, created)
+
+
+# ------------------------------------------------------------------ patient email code & Google
+OAUTH_COOKIE = "prana_oauth"
+OAUTH_COOKIE_PATH = "/api/v1/auth/oauth"
+
+
+@router.get("/auth/providers", summary="Which patient sign-in methods are available")
+def providers():
+    return patient_login.providers()
+
+
+@router.post("/auth/email/request", summary="Email a one-time sign-in code (patients)")
+def email_request(body: EmailCodeRequest, db: DB):
+    s = get_settings()
+    email = patient_login.valid_email(body.email)
+    ratelimit.hit(f"otp-send:ip:{current_client_ip()}", s.rl_otp_send[0] * 4, s.rl_otp_send[1])
+    ratelimit.hit(f"otp-send:email:{email}", *s.rl_otp_send)
+    return patient_login.request_email_code(db, email)
+
+
+@router.post("/auth/email/verify", response_model=SessionOut, summary="Verify an email code and sign in (patients)")
+def email_verify(body: EmailCodeVerify, request: Request, response: Response, db: DB):
+    s = get_settings()
+    email = patient_login.valid_email(body.email)
+    ratelimit.hit(f"otp-verify:ip:{current_client_ip()}", s.rl_otp_verify[0] * 4, s.rl_otp_verify[1])
+    ratelimit.hit(f"otp-verify:email:{email}", *s.rl_otp_verify)
+    tokens, created = patient_login.verify_email_code(db, email, body.code, full_name=body.full_name,
+                                                      accept_terms=body.accept_terms, user_agent=_ua(request))
+    return _session(response, tokens, created)
+
+
+def _login_error(code: str) -> RedirectResponse:
+    r = RedirectResponse(f"/care/login?oauth_error={code}", status_code=303)
+    r.delete_cookie(OAUTH_COOKIE, path=OAUTH_COOKIE_PATH)
+    return r
+
+
+@router.get("/auth/oauth/google/start", summary="Start Google sign-in (OAuth 2.0 / OpenID Connect, PKCE)")
+def google_start(return_to: str | None = Query(None, max_length=500)):
+    ratelimit.hit(f"oauth-start:ip:{current_client_ip()}", 30, 300)
+    if not patient_login.providers()["google"]:
+        return _login_error("OAUTH_NOT_CONFIGURED")
+    url, cookie = patient_login.google_start(return_to)
+    r = RedirectResponse(url, status_code=303)
+    # Lax: the cookie must come back on Google's top-level redirect to the callback.
+    r.set_cookie(OAUTH_COOKIE, cookie, max_age=patient_login.OAUTH_STATE_TTL, httponly=True,
+                 secure=get_settings().cookie_secure, samesite="lax", path=OAUTH_COOKIE_PATH)
+    return r
+
+
+@router.get("/auth/oauth/google/callback", include_in_schema=False)
+def google_callback(request: Request, db: DB, code: str | None = Query(None, max_length=2048),
+                    state: str | None = Query(None, max_length=200), error: str | None = Query(None, max_length=200),
+                    prana_oauth: Annotated[str | None, Cookie()] = None):
+    ratelimit.hit(f"oauth-callback:ip:{current_client_ip()}", 30, 300)
+    try:
+        tokens, return_to = patient_login.google_callback(db, code=code, state=state, error=error, cookie=prana_oauth,
+                                                          user_agent=_ua(request))
+    except AppError as exc:
+        db.rollback()
+        return _login_error(getattr(exc, "code", None) or "OAUTH_FAILED")
+    r = RedirectResponse(return_to, status_code=303)
+    _set_session_cookies(r, tokens)
+    r.delete_cookie(OAUTH_COOKIE, path=OAUTH_COOKIE_PATH)
+    return r
 
 
 # ------------------------------------------------------------------ staff login

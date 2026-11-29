@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     speech_url: str | None = Field(None, alias="SPEECH_URL")
     speech_timeout_seconds: float = Field(60.0, alias="SPEECH_TIMEOUT_SECONDS")
 
+    # --- Patient sign-in with Google (OAuth 2.0 / OpenID Connect). Empty = the button is hidden. ---
+    google_oauth_client_id: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_ID")
+    google_oauth_client_secret: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_SECRET")
+
     # --- ABDM / ABHA (requires NHA sandbox or production onboarding; disabled until configured) ---
     abdm_mode: Literal["disabled", "sandbox", "production"] = Field("disabled", alias="ABDM_MODE")
     abdm_client_id: str | None = Field(None, alias="ABDM_CLIENT_ID")

@@ -112,6 +112,8 @@ def _submit(db: Session, principal: Principal, data: dict[str, Any], client_id: 
     if data.get("assessment_id"):
         assessment = triage.get_own(db, principal, data["assessment_id"])
     user = db.get(User, principal.user_id)
+    if not (data.get("contact_phone") or user.phone):
+        raise ValidationFailed("Enter a phone number the hospital can call", code="CONTACT_PHONE_REQUIRED")
     consent = patients.grant(db, principal, "SHARE_WITH_HOSPITAL", recipient_hospital_id=h.id, commit=False)
     urgency = data.get("urgency") or "ROUTINE"
     if assessment is not None and URGENCY_ORDER[assessment.urgency] > URGENCY_ORDER[urgency]:

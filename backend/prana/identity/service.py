@@ -86,6 +86,12 @@ def _issue(db: Session, user: User, *, mfa_verified: bool, family_id: uuid.UUID 
     return IssuedTokens(access, raw_refresh, s.access_token_ttl_seconds, user, mfa_verified)
 
 
+def _has_organisation_role(user: User) -> bool:
+    """Any role other than PATIENT (hospital staff included). Such accounts must use password (+ TOTP) sign-in,
+    never a phone/email code or an external identity provider, whatever the MFA policy is."""
+    return any(a.role != Role.PATIENT.value for a in user.role_assignments)
+
+
 def _is_privileged(user: User) -> bool:
     return any(Role(a.role) in PRIVILEGED_ROLES for a in user.role_assignments)
 
@@ -174,7 +180,7 @@ def verify_otp(db: Session, phone_raw: str, code: str, *, full_name: str | None,
     user.last_login_at = now
     db.flush()
     db.refresh(user)
-    if _is_privileged(user):
+    if _has_organisation_role(user):
         # Staff and authority accounts must use password + MFA, never phone OTP alone.
         db.commit()
         raise PermissionDenied("Use Hospital & authority sign-in for this account", code="STAFF_LOGIN_REQUIRED")
