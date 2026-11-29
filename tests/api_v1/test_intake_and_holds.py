@@ -357,3 +357,20 @@ def test_env_comment_values_are_ignored(monkeypatch):
     assert s.require_mfa is None and s.gemini_api_key is None and s.otp_dev_echo is False
     monkeypatch.setenv("PRANA_REQUIRE_MFA", "")
     assert Settings().require_mfa is None
+
+
+def test_cli_reset_access_clears_mfa_and_sessions(client, factory, db):
+    from prana import cli
+    from prana.identity.models import RefreshToken
+
+    from .conftest import PASSWORD
+
+    op = factory.user(Role.PLATFORM_ADMIN, mfa=True)  # signed in once: has a live refresh token
+    r = client.post("/api/v1/auth/login", json={"email": op.email, "password": PASSWORD})
+    assert r.json().get("mfa_required") is True
+    cli.reset_access(op.email, set_password=False)
+    db.expire_all()
+    assert db.query(RefreshToken).filter(RefreshToken.user_id == op.user_id, RefreshToken.revoked_at.is_(None)).count() == 0
+    r = client.post("/api/v1/auth/login", json={"email": op.email, "password": PASSWORD})
+    assert r.status_code == 200 and "access_token" in r.json()  # no TOTP now: must enrol again
+    assert db.execute(text("SELECT count(*) FROM audit_logs WHERE action = 'user.access_reset'")).scalar() == 1

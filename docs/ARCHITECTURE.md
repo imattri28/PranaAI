@@ -160,7 +160,7 @@ React Hook Form + Zod, Recharts, Leaflet. Legacy JSX screens remain mounted insi
 | Area | Routes |
 |---|---|
 | Public site | `/`, `/about`, `/how-it-works`, `/network`, `/find`, `/hospitals/:id`, `/register-hospital`, `/contact`, `/privacy`, `/terms` |
-| Patient app | `/care/login`, `/care` (find care), `/care/symptoms`, `/care/results`, `/care/hospitals/:id`, `/care/referrals`, `/care/referrals/:id`, `/care/notifications`, `/care/profile`, `/care/consent`, `/care/emergency` (legacy triage/dispatch), `/care/clinic` (legacy OPD/records) |
+| Patient app | `/care/login`, `/care` (find care), `/care/symptoms`, `/care/results`, `/care/hospitals/:id`, `/care/referrals`, `/care/referrals/:id`, `/care/notifications`, `/care/profile`, `/care/consent` (Find Care, results and hospital pages need a patient session; see ACCESS_AND_INTAKE.md). Public emergency page: `/emergency`. Sign-in: `/sign-in` (hospitals & authorities), `/platform-admin/login` (operators). Previously `/care/emergency` (legacy triage/dispatch), `/care/clinic` (legacy OPD/records) |
 | Hospital portal | `/hospital/login`, `/hospital` (overview), `/hospital/beds`, `/hospital/equipment`, `/hospital/services`, `/hospital/doctors`, `/hospital/schedules`, `/hospital/requests`, `/hospital/integrations`, `/hospital/history`, `/hospital/analytics`, `/hospital/staff`, `/hospital/profile`, `/hospital/er` (legacy ER dashboard) |
 | Command centre | `/command` (state overview), `/command/map`, `/command/districts`, `/command/districts/:id`, `/command/hospitals`, `/command/shortages`, `/command/reporting` |
 | Platform admin | `/admin` (health), `/admin/hospitals` (onboarding & verification), `/admin/users`, `/admin/integrations`, `/admin/audit` |

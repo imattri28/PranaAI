@@ -21,6 +21,20 @@ Each phase ends with a working application, green tests, and updated docs.
 | 6 | **Largely done** — CI workflow, threat model, metrics + alerts, backup/restore drill, production config guard. Open: CI has not yet run on GitHub (branch not pushed); MSG91/SMTP need live credentials; PostgreSQL RLS; MFA recovery flow |
 | 7 | Not started — requires authorisation, clinical and legal review |
 
+### Update (2026-11-29, Find Care intake)
+
+Done: separate Hospital & authority and platform-operator sign-in (server-enforced), operator MFA always on,
+`reset-access` recovery command; Find Care behind patient OTP with prefilled details, speech input, red-flag
+rules + optional model (Gemini/Ollama) stored as assessments; requests carry the intake; hospital-placed bed holds
+with expiry; inbox actions (contacted / request info / internal note); overview capacity chart; honest OTP
+delivery reporting; env/compose fixes (MSG91 settings reached no container; comment text was read as values).
+
+Blocked on external services: real SMS (MSG91 account + DLT templates), a valid Gemini key (or a local Ollama
+model) for model-based extraction, ABDM sandbox onboarding for ABHA. Not yet ported from the legacy web app:
+OPD booking, patient records, family circle, low-bandwidth SMS/USSD mode (they run on the legacy in-memory
+hospital set, not on verified v1 hospitals). Field-level publishing controls per hospital are not built; what is
+published today is fixed and listed on the hospital overview.
+
 Next engineering priorities: browser end-to-end tests (Playwright) for the main journeys, Hindi localisation,
 retention jobs (DATABASE.md §5) after legal review, migrating the remaining legacy `/api/*` endpoints.
 

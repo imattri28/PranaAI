@@ -185,9 +185,9 @@ The authoritative list is `/openapi.json` filtered to `/api/v1`. **Auth** values
 | Method | Path | Auth | Purpose and key fields |
 |---|---|---|---|
 | GET | `/health` | public | `{status: ok/degraded, version, environment, checks.database{ok, latency_ms, migration}, checks.redis}`. 503 when degraded |
-| POST | `/auth/otp/request` | public | Body `phone` → `{sent, expires_in, resend_after}` |
+| POST | `/auth/otp/request` | public | Body `phone` → `{sent, delivery, expires_in, resend_after, dev_code?}`. `sent` is true only when an SMS gateway accepted the message; `delivery` is `sms` or `development_log`; `dev_code` only with `OTP_DEV_ECHO` in development. `503 OTP_DELIVERY_FAILED` when the gateway refuses |
 | POST | `/auth/otp/verify` | public | Body `phone, code, full_name?, accept_terms` → `SessionOut` (`access_token, expires_in, mfa_verified, user, is_new_user`) |
-| POST | `/auth/login` | public | Body `email, password` → `SessionOut` or `{mfa_required, mfa_token}` |
+| POST | `/auth/login` | public | Body `email, password, portal?` (`organisation` = Hospital & authority sign-in, `platform` = operators) → `SessionOut` or `{mfa_required, mfa_token}`. `403 USE_PLATFORM_SIGN_IN` / `USE_ORGANISATION_SIGN_IN` when the account belongs to the other page |
 | POST | `/auth/mfa/verify` | public (challenge) | Body `mfa_token, code` → `SessionOut` |
 | POST | `/auth/mfa/setup` | user | → `{secret, otpauth_uri}`. `409 MFA_ALREADY_ENABLED` |
 | POST | `/auth/mfa/activate` | user | Body `code` → MFA-verified `SessionOut`. Other sessions are revoked |
@@ -344,6 +344,10 @@ If any row fails while being applied, the entire commit is rolled back. The resp
 | Method | Path | Auth | Purpose and key fields |
 |---|---|---|---|
 | GET / PATCH | `/patients/me` | `patient.self` | Profile `full_name, year_of_birth, gender, preferred_language` (en/hi/ur), `home_district_code`, `emergency_contact_phone` |
+| GET | `/patients/me/abha` | `patient.self` | `{available, mode, reason}`: whether ABHA linking is possible (it is not until an ABDM connector is configured and sandbox-tested) |
+| GET | `/triage/status` | public | `{provider, model, model_configured, ruleset_version, clinical_review_status}` (no secrets) |
+| POST | `/triage/assessments` | `patient.self` | Body `symptoms_text, input_mode` (TEXT/SPEECH), `language?, duration?` (LT_1H…GT_1M), `severity?` (1–10), `age_years?, medical_history?, medications?, allergies?` → `{id, reported, rules{red_flags[]}, model{provider, name, status, extraction?, error?}, decision{urgency, basis[], need}}`. Rules first; a model may raise but never lower urgency. 30 per hour |
+| GET | `/triage/assessments/{id}` | `patient.self` (owner) | The stored assessment |
 | GET | `/patients/me/consents` | `patient.self` | Active consents: `id, purpose, policy_version, granted_at, recipient_hospital_id` |
 | POST | `/patients/me/consents` | `patient.self` | Body `purpose` (LOCATION_FOR_SEARCH or SMS_NOTIFICATIONS) |
 | DELETE | `/patients/me/consents/{consent_id}` | `patient.self` | Withdraw. TERMS_OF_SERVICE cannot be withdrawn this way. Withdrawing SHARE_WITH_HOSPITAL cancels open referrals to that hospital |
@@ -356,6 +360,9 @@ If any row fails while being applied, the entire commit is rolled back. The resp
 | GET | `/hospitals/{hospital_id}/referrals` | tenant:`referrals.respond` | Query `status, limit, offset` |
 | POST | `/hospitals/{hospital_id}/referrals/{referral_id}/acknowledge` | tenant:`referrals.respond` | SUBMITTED → ACKNOWLEDGED |
 | POST | `/hospitals/{hospital_id}/referrals/{referral_id}/respond` | tenant:`referrals.respond` | Body `decision` (CONFIRMED/DECLINED), `note?`, `decline_reason` (required to decline: NO_BED/NO_SPECIALIST/NO_EQUIPMENT/NOT_APPROPRIATE/REFER_ELSEWHERE/OTHER) |
+| GET | `/hospitals/{hospital_id}/referrals/bed-options` | tenant:`referrals.respond` | Bed types tracked, with `available` now |
+| POST | `/hospitals/{hospital_id}/referrals/{referral_id}/release-hold` | tenant:`referrals.respond` | Body `reason` (ARRIVED/RELEASED/NO_SHOW) → ends the hold, `reserved` −1. `409 NO_ACTIVE_HOLD` |
+| POST | `/hospitals/{hospital_id}/referrals/{referral_id}/actions` | tenant:`referrals.respond` | Body `kind` (CONTACTED/INFO_REQUESTED/NOTE), `note` (required for INFO_REQUESTED and NOTE). No status change; CONTACTED and INFO_REQUESTED notify the patient; NOTE is never shown to the patient |
 | GET | `/notifications` | user | Query `unread_only, limit, offset` → `{items[], unread}` |
 | POST | `/notifications/{notification_id}/read`, `/notifications/read-all` | user | 204 |
 
@@ -395,7 +402,9 @@ POST /hospitals/7c1e…/referrals/{id}/respond {"decision": "CONFIRMED", "note":
 * Emergency referrals expire after 30 min. All others expire after `REFERRAL_EXPIRY_MINUTES` (default 120). Expiry is applied by the worker and also when a referral is read.
 * A patient can have at most 5 open referrals, and only one open referral per hospital.
 * Terminal states are CONFIRMED, DECLINED, EXPIRED and CANCELLED.
-* `is_bed_reserved` is always `false`. A confirmation is not a booking.
+* A confirmation alone is not a booking. `respond` accepts `hold_resource_code` (a BED resource the hospital tracks with `available ≥ 1`): in the same transaction `reserved` goes up by one, `bed_hold.active` and `is_bed_reserved` become true, and the hold expires after `BED_HOLD_MINUTES` (worker) unless released first. `409 NO_BED_AVAILABLE`, `422 HOLD_RESOURCE_INVALID`.
+* `POST /referrals` also accepts `assessment_id` (the patient's own), `bed_hold_requested` and `client_request_id` (8–64 chars; a retry returns the original request). Urgency is raised to the assessment's urgency if lower.
+* Referral responses include `bed_hold{requested, resource_code, resource_name, held_at, expires_at, released_at, release_reason, active}`, `assessment` and `timeline[].kind`. Hospitals also see `patient.phone_verified` and `patient.approx_age`.
 
 ### 4.7 Analytics (aggregates only)
 
