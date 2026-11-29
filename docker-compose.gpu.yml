@@ -1,0 +1,12 @@
+# Optional: run the local language model on an NVIDIA GPU (Docker Desktop + WSL2, or Linux with the NVIDIA
+# container toolkit).   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# or set COMPOSE_FILE in .env (separator ';' on Windows, ':' elsewhere).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
