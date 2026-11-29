@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { useMutation } from '@tanstack/react-query';
 import { KeyRound, Smartphone } from 'lucide-react';
 import { ApiError, post } from '@/lib/api';
-import { homeFor, requestOtp, useAuth } from '@/lib/auth';
+import { homeFor, type OtpRequestResult, requestOtp, useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/hooks';
 import type { Session } from '@/lib/types';
 import { Alert, Button, Card, Checkbox, Field, Input, Spinner } from '@/components/ui';
@@ -56,6 +56,7 @@ export default function CareLogin() {
   nameRequiredRef.current = nameRequired;
   const codeSchema = useMemo(() => makeCodeSchema(() => nameRequiredRef.current), []);
   const [codeConsumed, setCodeConsumed] = useState(false);
+  const [delivery, setDelivery] = useState<OtpRequestResult | null>(null);
   const countdown = useCountdown();
 
   const phoneForm = useForm<PhoneValues>({ resolver: zodResolver(phoneSchema), defaultValues: { phone: '' } });
@@ -67,7 +68,7 @@ export default function CareLogin() {
   const send = useMutation({
     mutationFn: (p: string) => requestOtp(p),
     onSuccess: (res, p) => {
-      setPhone(p); setExpiresIn(res.expires_in); setCodeConsumed(false);
+      setPhone(p); setExpiresIn(res.expires_in); setCodeConsumed(false); setDelivery(res);
       countdown.start(res.resend_after);
       codeForm.setValue('code', '');
     },
@@ -118,7 +119,9 @@ export default function CareLogin() {
         </span>
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-main)]">{phone ? 'Enter your code' : 'Sign in with your mobile'}</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          {phone ? <>We sent a 6-digit code by SMS to <strong className="text-[var(--text-main)]">{phone}</strong>.</>
+          {phone ? (delivery && !delivery.sent
+            ? <>Enter the 6-digit code for <strong className="text-[var(--text-main)]">{phone}</strong>.</>
+            : <>We sent a 6-digit code by SMS to <strong className="text-[var(--text-main)]">{phone}</strong>.</>)
             : 'We will send a one-time code by SMS. No password needed.'}
         </p>
       </div>
@@ -138,6 +141,14 @@ export default function CareLogin() {
           </form>
         ) : (
           <form noValidate className="space-y-4" onSubmit={codeForm.handleSubmit((v) => verify.mutate(v))}>
+            {delivery && !delivery.sent && (
+              <Alert tone="warning" title="Development mode: no SMS was sent">
+                This server has no SMS gateway configured (OTP_PROVIDER=console).{' '}
+                {delivery.dev_code
+                  ? <>Your code is <strong className="font-mono text-base tracking-widest">{delivery.dev_code}</strong>.</>
+                  : <>The code was written to the API server log. Set OTP_DEV_ECHO=true to show it here, or configure MSG91 for real SMS.</>}
+              </Alert>
+            )}
             {codeConsumed ? (
               <Alert tone="warning" title="Request a new code">
                 {nameRequired ? 'This looks like your first sign-in. Enter your name and accept the terms, then request a new code.' : 'That code can no longer be used. Request a new one below.'}
@@ -191,7 +202,7 @@ export default function CareLogin() {
 
       <p className="mt-6 text-center text-xs text-[var(--text-faint)]">
         In an emergency, do not sign in — call <a href="tel:112" className="font-semibold text-[var(--critical-ink)] underline">112</a> or <a href="tel:108" className="font-semibold text-[var(--critical-ink)] underline">108</a>.
-        <br />Hospital or authority staff? <Link to="/login" className="font-medium text-[var(--primary)] hover:underline">Staff sign in</Link>
+        <br />Hospital or health authority? <Link to="/sign-in" className="font-medium text-[var(--primary)] hover:underline">Hospital &amp; authority sign in</Link>
       </p>
     </div>
   );

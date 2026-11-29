@@ -398,8 +398,9 @@ def serialise(db: Session, r: ReferralRequest, *, for_hospital: bool) -> dict[st
                         "active": bool(r.held_resource_code and not r.bed_hold_released_at)},
            "is_bed_reserved": bool(r.held_resource_code and not r.bed_hold_released_at),
            "assessment": None,
+           # Internal hospital notes are never shown to the patient.
            "timeline": [{"from": e.from_status, "to": e.to_status, "at": e.occurred_at, "note": e.note,
-                         "kind": e.kind} for e in events]}
+                         "kind": e.kind} for e in events if for_hospital or e.kind != "NOTE"]}
     if r.assessment_id:
         a = db.get(SymptomAssessment, r.assessment_id)
         out["assessment"] = triage.serialise(a) if a else None

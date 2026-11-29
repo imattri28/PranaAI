@@ -3,23 +3,33 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Building2, LogIn, Send } from 'lucide-react';
-import { ApiError, post } from '@/lib/api';
+import { ApiError, get, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/hooks';
-import type { Referral } from '@/lib/types';
+import type { Assessment, Referral, Urgency } from '@/lib/types';
 import { Alert, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, Field, Input, Select, Spinner, Textarea } from '@/components/ui';
 import { btn } from '@/features/public/_parts/content';
 import { FormError, normaliseIndianMobile, serverFieldErrors } from '@/features/public/_parts/forms';
 import { AvailabilitySection, HospitalHeader, RosterSection, ServicesSection, useHospital } from '@/features/public/_parts/hospital';
 import { useRuleset } from './_parts/ruleset';
+import { AssessmentCard } from './_parts/AssessmentCard';
+
+const URGENCY_RANK: Record<Urgency, number> = { ROUTINE: 0, URGENT: 1, EMERGENCY: 2 };
+
+function newRequestId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID().replace(/-/g, '');
+  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+}
 
 const schema = z.object({
   need: z.string().max(40),
   urgency: z.enum(['ROUTINE', 'URGENT', 'EMERGENCY']),
   note: z.string().max(1000, 'Please keep the note under 1000 characters'),
   contact_phone: z.string().refine((v) => !v.trim() || normaliseIndianMobile(v) !== null, 'Enter a 10-digit Indian mobile number'),
+  bed_hold: z.boolean(),
   consent: z.boolean().refine((v) => v, 'You must agree to share these details for the hospital to see your request'),
 });
 type FormValues = z.infer<typeof schema>;
@@ -63,7 +73,8 @@ export default function CareHospital() {
         actions={<a href="#request" className={btn('primary')} onClick={(e) => { e.preventDefault(); formRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }}>Ask this hospital to confirm</a>} />
       <AvailabilitySection hospitalId={h.id} />
       <div ref={formRef} id="request" className="scroll-mt-20">
-        <RequestCard hospitalId={h.id} hospitalName={h.name} initialNeed={params.get('need') ?? ''} />
+        <RequestCard hospitalId={h.id} hospitalName={h.name} initialNeed={params.get('need') ?? ''}
+          assessmentId={params.get('assessment')} initialUrgency={params.get('urgency')} />
       </div>
       <ServicesSection services={h.services} />
       <RosterSection hospitalId={h.id} />
@@ -71,17 +82,29 @@ export default function CareHospital() {
   );
 }
 
-function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: string; hospitalName: string; initialNeed: string }) {
+function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, initialUrgency }: {
+  hospitalId: string; hospitalName: string; initialNeed: string; assessmentId: string | null; initialUrgency: string | null;
+}) {
   const { user, ready, hasRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const ruleset = useRuleset();
   const needs = ruleset.data?.needs ?? [];
+  // One key per form: a double click or a network retry returns the same request instead of creating a second.
+  const requestId = useRef(newRequestId());
+  const assessment = useQuery({
+    queryKey: ['assessment', assessmentId], enabled: !!assessmentId && !!user, staleTime: Infinity,
+    queryFn: () => get<Assessment>(`/triage/assessments/${assessmentId}`),
+  });
+  const minUrgency: Urgency = assessment.data?.decision.urgency ?? 'ROUTINE';
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { need: initialNeed, urgency: 'ROUTINE', note: '', contact_phone: '', consent: false },
+    defaultValues: {
+      need: initialNeed, urgency: initialUrgency === 'EMERGENCY' || initialUrgency === 'URGENT' ? initialUrgency : 'ROUTINE',
+      note: '', contact_phone: '', bed_hold: initialUrgency === 'EMERGENCY', consent: false,
+    },
   });
   const need = watch('need');
   const urgency = watch('urgency');
@@ -91,6 +114,12 @@ function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: st
     const n = needs.find((x) => x.code === need);
     if (n && (n.urgency === 'ROUTINE' || n.urgency === 'URGENT' || n.urgency === 'EMERGENCY')) setValue('urgency', n.urgency);
   }, [need, needs, setValue]);
+  // Never below what the safety rules found for this intake (the server enforces the same).
+  useEffect(() => {
+    if (URGENCY_RANK[urgency] < URGENCY_RANK[minUrgency]) setValue('urgency', minUrgency);
+    if (assessment.data?.decision.need && !need) setValue('need', assessment.data.decision.need.code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minUrgency, assessment.data]);
 
   const submit = useMutation({
     mutationFn: (v: FormValues) => post<Referral>('/referrals', {
@@ -100,6 +129,9 @@ function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: st
       patient_note: v.note.trim() || null,
       contact_phone: v.contact_phone.trim() ? normaliseIndianMobile(v.contact_phone) : null,
       share_consent: v.consent,
+      assessment_id: assessmentId && assessment.data ? assessmentId : null,
+      bed_hold_requested: v.bed_hold,
+      client_request_id: requestId.current,
     }),
     onSuccess: (r) => {
       qc.setQueryData(['referral', r.id], r);
@@ -154,8 +186,8 @@ function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: st
         </Field>
         <Field label="How urgent is it?" htmlFor="urgency" required>
           <Select id="urgency" {...register('urgency')}>
-            <option value="ROUTINE">Routine — in the next few days</option>
-            <option value="URGENT">Urgent — today</option>
+            <option value="ROUTINE" disabled={URGENCY_RANK[minUrgency] > 0}>Routine — in the next few days</option>
+            <option value="URGENT" disabled={URGENCY_RANK[minUrgency] > 1}>Urgent — today</option>
             <option value="EMERGENCY">Emergency — right now</option>
           </Select>
         </Field>
@@ -164,6 +196,18 @@ function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: st
             Do not wait for the hospital to reply. <a className="font-bold underline" href="tel:112">Call 112</a> or <a className="font-bold underline" href="tel:108">108</a>. Emergency requests expire after 30 minutes.
           </Alert>
         )}
+        {assessmentId && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-[var(--text-main)]">Your symptom summary will be sent with this request</p>
+            {assessment.isPending ? <Spinner label="Loading your symptom summary" />
+              : assessment.isError ? <Alert tone="warning">We could not load your symptom summary, so it will not be attached. You can describe the problem in the note.</Alert>
+                : <AssessmentCard a={assessment.data} audience="hospital" />}
+          </div>
+        )}
+        <div className="rounded-[var(--radius-sm)] border border-[var(--border)] p-3">
+          <Checkbox {...register('bed_hold')} label={<><strong>Ask the hospital to hold a bed for me</strong></>} />
+          <p className="mt-1 pl-6 text-xs text-[var(--text-muted)]">Only the hospital can hold a bed. If it does, you will be told which bed and until when (usually an hour). If it does not, you can still go there — it will assess you on arrival.</p>
+        </div>
         <Field label="Note for the hospital (optional)" htmlFor="note" error={errors.note?.message}
           hint="Briefly describe the problem. Do not include information you do not want the hospital to see.">
           <Textarea id="note" rows={3} maxLength={1000} {...register('note')} />
@@ -174,7 +218,7 @@ function RequestCard({ hospitalId, hospitalName, initialNeed }: { hospitalId: st
         </Field>
         <div>
           <Checkbox {...register('consent')} aria-invalid={!!errors.consent}
-            label={<>I agree to share my name, phone number and this note with <strong>{hospitalName}</strong> so they can respond. I can withdraw this later in <Link className="text-[var(--primary)] underline" to="/care/consent">Consent settings</Link>.</>} />
+            label={<>I agree to share my name, age, phone number{assessmentId ? ', symptom summary' : ''} and this note with <strong>{hospitalName}</strong> so they can respond. I can withdraw this later in <Link className="text-[var(--primary)] underline" to="/care/consent">Consent settings</Link>.</>} />
           {errors.consent && <p role="alert" className="mt-1 pl-6 text-xs text-[var(--critical-ink)]">{errors.consent.message}</p>}
         </div>
         <div aria-live="polite">

@@ -13,6 +13,7 @@ import {
   hk, k, useDoctors, useNames, useOpenReferrals, useResources, type IntegrationClient, type ResourceEvent,
 } from './_parts/api';
 import { EventStatusBadge, HealthBadge, UrgencyBadge, VerificationBadge, countdown, isForbidden, useNow } from './_parts/ui';
+import { CapacityPanel, RequestsAndPublicPanel } from './_parts/CapacityPanel';
 
 const linkCls = 'inline-flex items-center gap-1 text-sm font-medium text-[var(--primary)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--primary)] rounded';
 
@@ -91,6 +92,9 @@ export default function Overview() {
         <Stat label="Doctors on duty now" value={doctors.isLoading ? '…' : onDuty.length}
           hint={onDuty.length ? `${onDutyConfirmed} confirmed · ${onDuty.length - onDutyConfirmed} scheduled only` : 'From the duty roster'} />
       </div>
+
+      <CapacityPanel resources={resources.data} isLoading={resources.isLoading} error={resources.error} onRetry={() => resources.refetch()} />
+      <RequestsAndPublicPanel hospitalId={hospital.id} openCount={referrals.data?.items.length} />
 
       <div className="grid gap-6 lg:grid-cols-5">
         {/* Needs attention */}

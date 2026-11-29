@@ -11,6 +11,7 @@ import { btn } from '@/features/public/_parts/content';
 import { FormError } from '@/features/public/_parts/forms';
 import { ContactButtons } from '@/features/public/_parts/hospital';
 import { DECLINE_REASON, isOpen, REFERRAL_STATUS, ReferralStatusBadge, UrgencyBadge } from './_parts/referral';
+import { AssessmentCard } from './_parts/AssessmentCard';
 
 export default function ReferralDetail() {
   const { id = '' } = useParams();
@@ -77,7 +78,7 @@ export default function ReferralDetail() {
           <span className="text-xs text-[var(--text-faint)]">Ref <span className="font-mono font-semibold text-[var(--text-main)]">{r.reference}</span></span>
         </div>
         <h1 className="mt-3 text-xl font-semibold text-[var(--text-main)]">{r.hospital.name}</h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)]" aria-live="polite">{meta.explain}</p>
+        <p className="mt-2 text-sm text-[var(--text-muted)]" aria-live="polite">{r.bed_hold.active ? "The hospital says it can receive you and is holding a bed for you (details below). It still assesses you on arrival. Take this reference with you." : meta.explain}</p>
         {open && <p className="mt-1 text-xs text-[var(--text-faint)]">If the hospital does not respond, this request expires {timeAgo(r.expires_at)} ({dateTime(r.expires_at)}). This page updates automatically.</p>}
 
         {r.hospital_note && (
@@ -88,7 +89,19 @@ export default function ReferralDetail() {
         )}
         {r.decline_reason && <p className="mt-3 text-sm"><span className="font-medium text-[var(--text-main)]">Reason:</span> <span className="text-[var(--text-muted)]">{DECLINE_REASON[r.decline_reason] ?? humanize(r.decline_reason)}</span></p>}
 
-        <div className="mt-4"><Alert tone="warning">This is not a bed booking. The hospital decides on arrival.</Alert></div>
+        <div className="mt-4">
+          {r.bed_hold.active ? (
+            <Alert tone="success" title={`${r.bed_hold.resource_name ?? 'A bed'} held for you`}>
+              {r.hospital.name} is holding a bed until <strong>{dateTime(r.bed_hold.expires_at!)}</strong>. Go there before then and show reference <strong className="font-mono">{r.reference}</strong>. The hospital still assesses you on arrival.
+            </Alert>
+          ) : r.bed_hold.released_at ? (
+            <Alert tone="warning" title="The bed hold has ended">
+              {r.bed_hold.release_reason === 'EXPIRED' ? 'The hold time ran out.' : r.bed_hold.release_reason === 'ARRIVED' ? 'The hospital recorded that you arrived.' : 'The hospital released the hold.'} Call the hospital before travelling.
+            </Alert>
+          ) : (
+            <Alert tone="warning">{r.bed_hold.requested ? 'You asked for a bed to be held. Only the hospital can hold one; this page will show it if they do. ' : ''}No bed is reserved yet. The hospital decides on arrival.</Alert>
+          )}
+        </div>
         <div className="mt-4"><ContactButtons hospital={r.hospital} /></div>
 
         <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
@@ -109,6 +122,13 @@ export default function ReferralDetail() {
         </dl>
       </Card>
 
+      {r.assessment && (
+        <Card>
+          <CardHeader title="Symptom summary shared with the hospital" />
+          <div className="p-5"><AssessmentCard a={r.assessment} /></div>
+        </Card>
+      )}
+
       <Card>
         <CardHeader title="Timeline" />
         <ol className="space-y-4 p-5">
@@ -116,7 +136,7 @@ export default function ReferralDetail() {
             <li key={`${e.at}-${i}`} className="flex gap-3">
               <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${i === 0 ? 'bg-[var(--primary)]' : 'bg-[var(--border-hover)]'}`} aria-hidden />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--text-main)]">{REFERRAL_STATUS[e.to as keyof typeof REFERRAL_STATUS]?.label ?? humanize(e.to)}</p>
+                <p className="text-sm font-medium text-[var(--text-main)]">{e.kind && e.kind !== 'STATUS' ? EVENT_LABEL[e.kind] : REFERRAL_STATUS[e.to as keyof typeof REFERRAL_STATUS]?.label ?? humanize(e.to)}</p>
                 <p className="text-xs text-[var(--text-faint)]"><time dateTime={e.at}>{dateTime(e.at)}</time></p>
                 {e.note && <p className="mt-0.5 text-sm text-[var(--text-muted)]">{e.note}</p>}
               </div>
@@ -136,6 +156,11 @@ export default function ReferralDetail() {
     </div>
   );
 }
+
+const EVENT_LABEL: Record<string, string> = {
+  CONTACTED: 'The hospital contacted you', INFO_REQUESTED: 'The hospital needs more information',
+  NOTE: 'Hospital note', BED_HELD: 'Bed held for you', BED_RELEASED: 'Bed hold ended',
+};
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
   return (

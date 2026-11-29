@@ -9,9 +9,9 @@ from __future__ import annotations
 import base64
 import hashlib
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "test", "staging", "production"]
@@ -107,6 +107,16 @@ class Settings(BaseSettings):
     trust_proxy: bool = Field(False, alias="PRANA_TRUST_PROXY")
     public_app_url: str = Field("http://localhost:3000", alias="PUBLIC_APP_URL")
     inline_dispatch: bool | None = Field(None, alias="PRANA_INLINE_DISPATCH")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_comment_values(cls, data: Any) -> Any:
+        # An empty value (`KEY=` passed through by Compose as "") means "use the default". So does
+        # `KEY=     # comment`, which Compose delivers as the value "# comment": never use that as a setting.
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items()
+                    if not (isinstance(v, str) and (not v.strip() or v.lstrip().startswith("#")))}
+        return data
 
     @field_validator("database_url")
     @classmethod

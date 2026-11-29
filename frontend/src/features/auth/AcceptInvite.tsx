@@ -47,14 +47,14 @@ export default function AcceptInvite() {
               ? 'Your password is already set. Sign in with your work email.'
               : 'The link may be incomplete or expired. Ask the person who invited you to send a new invitation.'}
           </p>
-          <Link to="/login" className={btn('primary', 'md', 'mt-5')}>Go to staff sign in</Link>
+          <Link to="/sign-in" className={btn('primary', 'md', 'mt-5')}>Go to Hospital &amp; authority sign in</Link>
         </Card>
       ) : accept.isSuccess ? (
         <Card className="p-6 text-center" role="status">
           <CheckCircle2 className="mx-auto size-10 text-[var(--stable)]" aria-hidden />
           <h1 className="mt-3 text-xl font-semibold text-[var(--text-main)]">Your password is set</h1>
           <p className="mt-2 text-sm text-[var(--text-muted)]">You can now sign in with your work email and new password. You may be asked to set up two-step verification.</p>
-          <Link to="/login" className={btn('primary', 'md', 'mt-5')}>Sign in</Link>
+          <Link to="/sign-in" className={btn('primary', 'md', 'mt-5')}>Sign in</Link>
         </Card>
       ) : (
         <>

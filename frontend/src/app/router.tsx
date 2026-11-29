@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
-import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
-import { RequireRole } from '@/lib/auth';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { ORG_SIGN_IN, PLATFORM_SIGN_IN, RequireRole } from '@/lib/auth';
 import { FullPageSpinner } from '@/components/ui';
 import { ADMIN_NAV, CareLayout, COMMAND_NAV, PortalLayout, PublicLayout } from './layouts';
 import { AdminOnly, HospitalPortalLayout, HospitalProvider } from '@/features/hospital/context';
@@ -10,13 +10,17 @@ const page = (loader: () => Promise<{ default: ComponentType }>) => {
   const C = lazy(loader);
   return <Suspense fallback={<FullPageSpinner />}><C /></Suspense>;
 };
-const wrap = (node: ReactNode) => <Suspense fallback={<FullPageSpinner />}>{node}</Suspense>;
 
 const STAFF = ['HOSPITAL_ADMIN', 'HOSPITAL_STAFF'] as const;
 const AUTHORITY = ['STATE_AUTHORITY', 'DISTRICT_AUTHORITY', 'PLATFORM_ADMIN'] as const;
 
-// Legacy emergency experience (triage, dispatch, ER dashboard, clinic desk) — kept intact.
-const LegacyApp = lazy(() => import('../App.jsx'));
+/** Old links (/login) keep working, including the notice/from state passed by other pages. */
+function LegacyLoginRedirect() {
+  const location = useLocation();
+  return <Navigate to={ORG_SIGN_IN} replace state={location.state} />;
+}
+
+const PATIENT_ONLY = (node: ReactNode) => <RequireRole roles={['PATIENT']} loginPath="/care/login">{node}</RequireRole>;
 
 export const router = createBrowserRouter([
   {
@@ -34,20 +38,23 @@ export const router = createBrowserRouter([
           { path: 'contact', element: page(() => import('@/features/public/Contact')) },
           { path: 'privacy', element: page(() => import('@/features/public/Privacy')) },
           { path: 'terms', element: page(() => import('@/features/public/Terms')) },
-          { path: 'login', element: page(() => import('@/features/auth/StaffLogin')) },
+          { path: 'sign-in', element: page(() => import('@/features/auth/SignIn')) },
+          { path: 'platform-admin/login', element: page(() => import('@/features/auth/SignIn')) },
+          { path: 'login', element: <LegacyLoginRedirect /> },
+          { path: 'emergency', element: page(() => import('@/features/public/Emergency')) },
           { path: 'accept-invite', element: page(() => import('@/features/auth/AcceptInvite')) },
           { path: '*', element: page(() => import('@/features/public/NotFound')) },
         ],
       },
-      { path: 'emergency/*', element: wrap(<LegacyApp />) },
       {
         path: 'care',
         element: <CareLayout />,
         children: [
-          { index: true, element: page(() => import('@/features/care/FindCare')) },
+          // Find Care starts with patient sign-in (mobile OTP) so the intake can be prefilled and sent to a hospital.
+          { index: true, element: PATIENT_ONLY(page(() => import('@/features/care/FindCare'))) },
           { path: 'login', element: page(() => import('@/features/care/CareLogin')) },
-          { path: 'results', element: page(() => import('@/features/care/Results')) },
-          { path: 'hospitals/:id', element: page(() => import('@/features/care/CareHospital')) },
+          { path: 'results', element: PATIENT_ONLY(page(() => import('@/features/care/Results'))) },
+          { path: 'hospitals/:id', element: PATIENT_ONLY(page(() => import('@/features/care/CareHospital'))) },
           { path: 'emergency', element: <Navigate to="/emergency" replace /> },
           {
             element: <RequireRole roles={['PATIENT']} loginPath="/care/login"><Outlet /></RequireRole>,
@@ -64,7 +71,7 @@ export const router = createBrowserRouter([
       {
         path: 'hospital',
         element: (
-          <RequireRole roles={[...STAFF]} loginPath="/login">
+          <RequireRole roles={[...STAFF]} loginPath={ORG_SIGN_IN}>
             <HospitalProvider>
               <HospitalPortalLayout />
             </HospitalProvider>
@@ -87,7 +94,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'command',
-        element: <RequireRole roles={[...AUTHORITY]} loginPath="/login"><PortalLayout title="Command centre" nav={COMMAND_NAV} /></RequireRole>,
+        element: <RequireRole roles={[...AUTHORITY]} loginPath={ORG_SIGN_IN}><PortalLayout title="Command centre" nav={COMMAND_NAV} /></RequireRole>,
         children: [
           { index: true, element: page(() => import('@/features/command/Overview')) },
           { path: 'map', element: page(() => import('@/features/command/CapacityMap')) },
@@ -99,7 +106,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'admin',
-        element: <RequireRole roles={['PLATFORM_ADMIN']} loginPath="/login"><PortalLayout title="Platform administration" nav={ADMIN_NAV} /></RequireRole>,
+        element: <RequireRole roles={['PLATFORM_ADMIN']} loginPath={PLATFORM_SIGN_IN}><PortalLayout title="Platform administration" nav={ADMIN_NAV} /></RequireRole>,
         children: [
           { index: true, element: page(() => import('@/features/admin/PlatformHealth')) },
           { path: 'hospitals', element: page(() => import('@/features/admin/Hospitals')) },
@@ -112,7 +119,7 @@ export const router = createBrowserRouter([
       {
         path: 'account/security',
         element: (
-          <RequireRole roles={['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', ...AUTHORITY]} loginPath="/login">
+          <RequireRole roles={['HOSPITAL_ADMIN', 'HOSPITAL_STAFF', ...AUTHORITY]} loginPath={ORG_SIGN_IN}>
             <PortalLayout title="Account" nav={[]} />
           </RequireRole>
         ),

@@ -7,6 +7,25 @@ x-platform-env: &platform-env
   OTP_PROVIDER: ${OTP_PROVIDER:-console}
   SMS_PROVIDER: ${SMS_PROVIDER:-console}
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+  OTP_DEV_ECHO: ${OTP_DEV_ECHO:-false}            # development only: show the code in the sign-in screen
+  MSG91_API_KEY: ${MSG91_API_KEY:-}
+  MSG91_OTP_TEMPLATE_ID: ${MSG91_OTP_TEMPLATE_ID:-}
+  MSG91_SENDER: ${MSG91_SENDER:-PRANAI}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  SMTP_FROM: ${SMTP_FROM:-noreply@prana.ai}
+  PRANA_REQUIRE_MFA: ${PRANA_REQUIRE_MFA:-}
+  PLATFORM_ADMIN_REQUIRE_MFA: ${PLATFORM_ADMIN_REQUIRE_MFA:-true}
+  PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+  TRIAGE_MODEL_PROVIDER: ${TRIAGE_MODEL_PROVIDER:-auto}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+  ABDM_MODE: ${ABDM_MODE:-disabled}
+  ABDM_CLIENT_ID: ${ABDM_CLIENT_ID:-}
+  ABDM_CLIENT_SECRET: ${ABDM_CLIENT_SECRET:-}
+  BED_HOLD_MINUTES: ${BED_HOLD_MINUTES:-60}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
   LOG_JSON: ${LOG_JSON:-true}
@@ -79,7 +98,7 @@ services:
     environment:
       <<: *platform-env
       ENABLE_YOLO: ${ENABLE_YOLO:-true}            # false forces HOG/heuristic vision
-      OLLAMA_URL: ""                               # empty = deterministic triage only
+      OLLAMA_URL: ${OLLAMA_URL:-}                  # empty = no local model (Gemini or rules only)
       SEED: ${SEED:-42}
       LOCK_TTL_SECONDS: ${LOCK_TTL_SECONDS:-900}
       PRANA_DB: /data/prana.db                     # legacy clinic store (SQLite)
@@ -87,8 +106,6 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-prana-demo-auth-secret-change-me}
       PATIENT_SECRET: ${PATIENT_SECRET:-prana-demo-patient-secret-change-me}
       STAFF_PASSWORD: ${STAFF_PASSWORD:-prana123}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
       OSRM_URL: ${OSRM_URL:-}
       CIRCLE_SECRET: ${CIRCLE_SECRET:-prana-demo-circle-secret-change-me}
     volumes:

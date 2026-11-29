@@ -251,6 +251,11 @@ def test_hospital_contact_and_info_request_actions(client, factory):
     assert r.status_code == 200 and r.json()["status"] == "SUBMITTED"
     assert r.json()["timeline"][-1]["kind"] == "INFO_REQUESTED"
     client.post(url, headers=admin.headers, json={"kind": "CONTACTED"})
+    client.post(url, headers=admin.headers, json={"kind": "NOTE", "note": "internal: bed 4 being cleaned"})
+    mine = client.get(f"/api/v1/referrals/{ref['id']}", headers=patient.headers).json()
+    assert all(e["kind"] != "NOTE" for e in mine["timeline"])  # internal notes stay internal
+    theirs = client.get(f"/api/v1/hospitals/{h.id}/referrals", headers=admin.headers).json()["items"][0]
+    assert theirs["timeline"][-1]["kind"] == "NOTE"
     titles = [n["title"] for n in client.get("/api/v1/notifications", headers=patient.headers).json()["items"]]
     assert any("needs more information" in t for t in titles) and any("contacted you" in t for t in titles)
     staff_elsewhere = factory.user(Role.HOSPITAL_STAFF, hospital=factory.hospital())
@@ -340,3 +345,15 @@ def test_hold_window_setting(client, factory, monkeypatch):
     held = datetime.fromisoformat(r["bed_hold"]["held_at"])
     exp = datetime.fromisoformat(r["bed_hold"]["expires_at"])
     assert exp - held == timedelta(minutes=15)
+
+
+def test_env_comment_values_are_ignored(monkeypatch):
+    from prana.core.config import Settings
+
+    monkeypatch.setenv("PRANA_REQUIRE_MFA", "# empty = enforced in staging/production")
+    monkeypatch.setenv("GEMINI_API_KEY", "# optional conversational triage")
+    monkeypatch.setenv("OTP_DEV_ECHO", "")
+    s = Settings()
+    assert s.require_mfa is None and s.gemini_api_key is None and s.otp_dev_echo is False
+    monkeypatch.setenv("PRANA_REQUIRE_MFA", "")
+    assert Settings().require_mfa is None
