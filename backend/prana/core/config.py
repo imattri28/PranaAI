@@ -87,8 +87,16 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
     gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
     ollama_url: str | None = Field(None, alias="OLLAMA_URL")
-    ollama_model: str = Field("llama3", alias="OLLAMA_MODEL")
-    triage_model_timeout_seconds: float = Field(8.0, alias="TRIAGE_MODEL_TIMEOUT_SECONDS")
+    ollama_model: str = Field("qwen2.5:3b", alias="OLLAMA_MODEL")
+    triage_model_timeout_seconds: float = Field(30.0, alias="TRIAGE_MODEL_TIMEOUT_SECONDS")
+
+    # --- Maps, routing, speech (self-hosted; see scripts/prepare_maps.sh) ---
+    osrm_url: str | None = Field(None, alias="OSRM_URL")
+    osrm_timeout_seconds: float = Field(4.0, alias="OSRM_TIMEOUT_SECONDS")
+    # OSRM assumes free-flowing traffic; hill roads, checkpoints and weather are slower.
+    route_time_factor: float = Field(1.3, alias="ROUTE_TIME_FACTOR", ge=1.0, le=3.0)
+    speech_url: str | None = Field(None, alias="SPEECH_URL")
+    speech_timeout_seconds: float = Field(60.0, alias="SPEECH_TIMEOUT_SECONDS")
 
     # --- ABDM / ABHA (requires NHA sandbox or production onboarding; disabled until configured) ---
     abdm_mode: Literal["disabled", "sandbox", "production"] = Field("disabled", alias="ABDM_MODE")

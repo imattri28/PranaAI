@@ -16,6 +16,7 @@ from ...realtime.router import router as realtime_router
 from ...referrals.router import router as referrals_router
 from ...resources.router import router as resources_router
 from ...triage.router import router as triage_router
+from ...triage.speech import router as speech_router
 from .health import router as health_router
 
 api_router = APIRouter(prefix="/api/v1")
@@ -28,6 +29,7 @@ api_router.include_router(integrations_router)
 api_router.include_router(realtime_router)
 api_router.include_router(patients_router)
 api_router.include_router(triage_router)
+api_router.include_router(speech_router)
 api_router.include_router(referrals_router)
 api_router.include_router(notifications_router)
 api_router.include_router(analytics_router)

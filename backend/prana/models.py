@@ -2,6 +2,7 @@
 
 from .audit import models as audit_models  # noqa: F401
 from .core.db import Base
+from .directory import models as directory_models  # noqa: F401
 from .doctors import models as doctor_models  # noqa: F401
 from .geo import models as geo_models  # noqa: F401
 from .hospitals import models as hospital_models  # noqa: F401

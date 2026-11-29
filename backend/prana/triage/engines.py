@@ -31,13 +31,29 @@ INSTRUCTIONS = """You structure a patient's own description of their symptoms fo
 Jammu & Kashmir, India. The text may be English, Hindi, Urdu or Hinglish, and may come from speech recognition.
 
 Rules:
-- Extract only what the patient actually said. Never invent symptoms, durations or history.
+- Extract only what the patient actually said. Never invent symptoms, durations or history. If the patient does
+  not mention a symptom (for example breathing trouble or chest pain), do not add it.
+- Write every symptom name in plain English (translate Hindi/Urdu words), e.g. "fever", "chest pain".
 - Do NOT diagnose and do not name diseases as conclusions.
 - "need_code" must be one of the allowed codes below, or "UNSURE".
 - "urgency" is how soon care is needed: EMERGENCY (now), URGENT (today) or ROUTINE.
   When in doubt, choose the more urgent option.
 - "follow_up_questions": up to 3 short questions a nurse would ask next, in the patient's language.
 - "summary_en": one neutral English sentence summarising what was reported, for hospital staff.
+
+Translation hints (do not copy these words into the output):
+bukhar/bukhaar = fever; khansi/khaansi = cough; sardi/zukaam = cold;
+dard = pain; sir dard = headache; pet dard = stomach pain; seene/chhati mein dard = chest pain;
+saans phoolna / saans lene mein dikkat = breathlessness; ulti = vomiting; dast = diarrhoea; chakkar = dizziness;
+behosh = unconscious; khoon = blood/bleeding; daura/mirgi = seizure; lakwa = paralysis; chot = injury;
+haddi tooti = broken bone; jal gaya = burn; garbh/pregnant = pregnancy; tez = high/strong; do din se = for two days;
+kal se = since yesterday; papa/mummy/beta = father/mother/child (the patient may be a relative).
+
+Examples:
+- "papa ko do din se tez bukhar hai aur khansi bhi hai" -> symptoms: high fever, cough; duration: 2 days;
+  need_code: GENERAL_CONSULTATION; urgency: ROUTINE (URGENT only if the patient is very old, very young or worsening).
+- "seene mein dard aur paseena aa raha hai" -> symptoms: chest pain, sweating; need_code: CARDIAC_EMERGENCY;
+  urgency: EMERGENCY.
 
 Allowed need codes:
 {needs}
@@ -181,6 +197,23 @@ class GeminiEngine:
         return EngineResult(self.provider, self.model, "OK", ms, data)
 
 
+def _json_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Gemini's OpenAPI-style schema (upper-case types) -> standard JSON Schema for Ollama structured output."""
+    out: dict[str, Any] = {}
+    for k, v in schema.items():
+        if k == "type":
+            out[k] = str(v).lower()
+        elif isinstance(v, dict):
+            out[k] = {kk: _json_schema(vv) if isinstance(vv, dict) else vv for kk, vv in v.items()} \
+                if k == "properties" else _json_schema(v)
+        else:
+            out[k] = v
+    return out
+
+
+OLLAMA_SCHEMA = _json_schema(RESPONSE_SCHEMA)
+
+
 class OllamaEngine:
     provider = "ollama"
 
@@ -191,10 +224,9 @@ class OllamaEngine:
         t0 = time.monotonic()
         try:
             r = httpx.post(f"{self.url}/api/generate", timeout=self.timeout_s,
-                           json={"model": self.model, "stream": False, "format": "json",
-                                 "options": {"temperature": 0.1},
-                                 "prompt": prompt + "\nReply with one JSON object with the keys: "
-                                           + ", ".join(RESPONSE_SCHEMA["properties"])})
+                           json={"model": self.model, "stream": False, "format": OLLAMA_SCHEMA,
+                                 "options": {"temperature": 0.1, "num_predict": 700},
+                                 "prompt": prompt + "\nReply with one JSON object only."})
             r.raise_for_status()
             text = r.json()["response"]
         except Exception as exc:

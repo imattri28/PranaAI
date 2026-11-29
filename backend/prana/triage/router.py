@@ -19,6 +19,8 @@ DURATIONS = ("LT_1H", "1_6H", "6_24H", "1_3D", "3_7D", "1_4W", "GT_1M")
 
 class AssessmentIn(BaseModel):
     symptoms_text: str = Field(min_length=3, max_length=2000)
+    translation_en: str | None = Field(None, max_length=2000,
+                                       description="English translation of spoken Hindi/Urdu from /speech/transcribe")
     input_mode: Literal["TEXT", "SPEECH"] = "TEXT"
     language: str | None = Field(None, max_length=8, pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
     duration: Literal[DURATIONS] | None = None  # type: ignore[valid-type]

@@ -60,6 +60,22 @@ def discover(body: DiscoverIn, db: DB):
     return matching.discover(db, q)
 
 
+@router.get("/route", summary="Road route between two points on the J&K network (for drawing on the map)")
+def road_route(from_lat: float = Query(ge=6.0, le=37.6), from_lon: float = Query(ge=68.0, le=97.5),
+               to_lat: float = Query(ge=6.0, le=37.6), to_lon: float = Query(ge=68.0, le=97.5)):
+    from ..geo import routing
+
+    ratelimit.hit(f"route:ip:{current_client_ip()}", 120, 60)
+    return routing.route((from_lat, from_lon), (to_lat, to_lon))
+
+
+@router.get("/directory/stats", summary="How many real hospitals are listed from OpenStreetMap")
+def directory_stats(db: DB):
+    from ..directory import service as directory
+
+    return directory.stats(db)
+
+
 # ------------------------------------------------------------------ patient referrals
 class ReferralIn(BaseModel):
     hospital_id: uuid.UUID

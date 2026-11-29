@@ -24,18 +24,29 @@ ORDER = {"ROUTINE": 0, "URGENT": 1, "EMERGENCY": 2}
 HIGH_SEVERITY = 8
 
 
+def _min_urgency(a: str, b: str) -> str:
+    return a if ORDER[a] <= ORDER[b] else b
+
+
+def _raise_one(u: str) -> str:
+    return {"ROUTINE": "URGENT", "URGENT": "EMERGENCY", "EMERGENCY": "EMERGENCY"}[u]
+
+
 def _max_urgency(a: str, b: str) -> str:
     return a if ORDER[a] >= ORDER[b] else b
 
 
 def assess(db: Session, principal: Principal, data: dict[str, Any]) -> tuple[SymptomAssessment, str | None]:
     text = data["symptoms_text"].strip()
+    text_en = (data.get("translation_en") or "").strip() or None
     severity = data.get("severity")
-    flags = rules.detect_red_flags(text)
+    # Rules read the patient's words and, for speech in Hindi/Urdu, the English translation too.
+    combined = f"{text}\n{text_en}" if text_en else text
+    flags = rules.detect_red_flags(combined)
     basis: list[str] = []
 
     # 1. Deterministic clinical rules.
-    rule_need = flags[0].need if flags else rules.interpret(text)
+    rule_need = flags[0].need if flags else rules.interpret(combined)
     if flags:
         rule_urgency = "EMERGENCY"
         basis += [f"Emergency warning sign: {f.message}" for f in flags]
@@ -48,32 +59,52 @@ def assess(db: Session, principal: Principal, data: dict[str, Any]) -> tuple[Sym
         basis.append(f"You rated the severity {severity}/10")
 
     # 2. Optional model: structures the report and may raise urgency.
+    model_flagged_emergency = False
     eng = engines.engine()
-    prompt = engines.build_prompt(text, duration=data.get("duration"), severity=severity, age=data.get("age_years"),
+    prompt = engines.build_prompt(combined, duration=data.get("duration"), severity=severity, age=data.get("age_years"),
                                   history=data.get("medical_history"))
     result = eng.extract(prompt)
     urgency, need = rule_urgency, rule_need
     if result.status == "OK":
         m = result.data
-        if ORDER[m["urgency"]] > ORDER[urgency]:
-            basis.append(f"The symptom model suggested {m['urgency'].lower()} care; we use the more urgent level")
-        urgency = _max_urgency(urgency, m["urgency"])
-        if not flags and m.get("need_code"):
-            need = m["need_code"]
-            nu = rules.NEEDS[need].urgency
-            if nu in ORDER and ORDER[nu] > ORDER[urgency]:
-                urgency = nu
+        # A model may raise urgency by at most one level, and never to EMERGENCY on its own: that needs a red-flag
+        # rule. Small local models occasionally add symptoms that were never said; when a model thinks it is an
+        # emergency and the rules do not, the patient is told to call 112/108 if worried (model_flagged_emergency).
+        ceiling = "EMERGENCY" if flags else _min_urgency(_raise_one(rule_urgency), "URGENT")
+        model_flagged_emergency = m["urgency"] == "EMERGENCY" and not flags
+        suggested = m["urgency"]
+        # Type of care: a red flag's need wins, then the rules' keyword match; the model fills in only when the
+        # rules found nothing, and cannot choose an emergency-only need without a red flag.
+        model_need = m.get("need_code")
+        if not flags and not rule_need and model_need and rules.NEEDS[model_need].urgency != "EMERGENCY":
+            need = model_need
+            suggested = _max_urgency(suggested, rules.NEEDS[need].urgency)
+        capped = suggested if ORDER[suggested] <= ORDER[ceiling] else ceiling
+        if ORDER[capped] > ORDER[urgency]:
+            basis.append(f"The symptom model suggested {suggested.lower()} care"
+                         + (f"; raised to {capped.lower()} (a model can raise urgency by one level)"
+                            if capped != suggested else "; we use the more urgent level"))
+            urgency = capped
+    if model_flagged_emergency:
+        basis.append("The symptom model thought this could be an emergency, but no emergency warning sign was "
+                     "recognised. If you are worried, call 112 or 108.")
+    if need is None and not flags:
+        need = "GENERAL_CONSULTATION"  # nothing specific recognised: a general check-up is the safe default
+        basis.append("No specific type of care recognised; suggesting a general consultation")
     if not basis:
         basis.append("No warning signs found in your description")
 
     a = SymptomAssessment(
-        patient_user_id=principal.user_id, symptoms_text=text, input_mode=data.get("input_mode") or "TEXT",
+        patient_user_id=principal.user_id, symptoms_text=text, symptoms_text_en=text_en,
+        input_mode=data.get("input_mode") or "TEXT",
         language=data.get("language"), duration=data.get("duration"), severity=severity,
         age_years=data.get("age_years"), medical_history=_clean(data.get("medical_history")),
         medications=_clean(data.get("medications")), allergies=_clean(data.get("allergies")),
         ruleset_version=rules.RULESET_VERSION, red_flags=[f.code for f in flags],
         model_provider=result.provider, model_name=result.model, model_status=result.status,
-        model_latency_ms=result.latency_ms, extraction=result.data if result.status == "OK" else {},
+        model_latency_ms=result.latency_ms,
+        extraction=({**result.data, "model_flagged_emergency": model_flagged_emergency}
+                    if result.status == "OK" else {}),
         need_code=need, urgency=urgency, urgency_basis=[b[:200] for b in basis])
     db.add(a)
     db.commit()
@@ -101,7 +132,8 @@ def serialise(a: SymptomAssessment, *, model_error: str | None = None) -> dict[s
     return {
         "id": a.id,
         "created_at": a.created_at,
-        "reported": {"symptoms_text": a.symptoms_text, "input_mode": a.input_mode, "language": a.language,
+        "reported": {"symptoms_text": a.symptoms_text, "symptoms_text_en": a.symptoms_text_en,
+                     "input_mode": a.input_mode, "language": a.language,
                      "duration": a.duration, "severity": a.severity, "age_years": a.age_years,
                      "medical_history": a.medical_history, "medications": a.medications, "allergies": a.allergies},
         "rules": {"version": a.ruleset_version, "clinical_review_status": rules.CLINICAL_REVIEW_STATUS,
@@ -109,6 +141,7 @@ def serialise(a: SymptomAssessment, *, model_error: str | None = None) -> dict[s
         "model": {"provider": a.model_provider, "name": a.model_name, "status": a.model_status,
                   "latency_ms": a.model_latency_ms, "extraction": a.extraction or None, "error": model_error},
         "decision": {"urgency": a.urgency, "basis": a.urgency_basis,
+                     "model_flagged_emergency": bool((a.extraction or {}).get("model_flagged_emergency")),
                      "need": {"code": need.code, "label": need.label, "specialty": need.specialty,
                               "services": list(need.services), "resources": list(need.resources)} if need else None},
         "disclaimer": ("This is not a diagnosis. It organises what you told us so hospital staff can respond faster. "

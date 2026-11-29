@@ -65,7 +65,8 @@ def test_model_can_raise_but_not_lower_urgency(client, factory, model):
     model(data={"symptoms": [{"name": "fever"}], "need_code": "CRITICAL_CARE", "urgency": "URGENT",
                 "summary_en": "High fever, confused."})
     a = _assess(client, factory.patient(), "high fever and confused since morning")
-    assert a["decision"]["urgency"] == "URGENT" and a["decision"]["need"]["code"] == "CRITICAL_CARE"
+    # Urgency is raised; the type of care stays with the rules' keyword match ("fever"), not the model's guess.
+    assert a["decision"]["urgency"] == "URGENT" and a["decision"]["need"]["code"] == "GENERAL_CONSULTATION"
     assert any("more urgent" in b for b in a["decision"]["basis"])
 
 

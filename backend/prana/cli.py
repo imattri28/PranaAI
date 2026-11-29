@@ -3,6 +3,7 @@
     python -m prana.cli create-admin --email ops@example.org --name "Ops Lead"   # password from PRANA_ADMIN_PASSWORD
     python -m prana.cli seed-demo            # SYNTHETIC demo data — refused in staging/production
     python -m prana.cli verify-audit         # recompute the audit hash chain
+    python -m prana.cli import-osm-hospitals   # real J&K hospitals from OpenStreetMap (after scripts/prepare_maps.sh)
     python -m prana.cli reset-access --email someone@example.org [--password]   # lost authenticator / password
 
 All demo records are flagged ``is_synthetic=true`` and labelled "Demo" in their names.
@@ -146,6 +147,19 @@ def reset_access(email: str, set_password: bool) -> None:
           + (", password changed" if set_password else "") + ". They must enrol MFA again at next sign-in.")
 
 
+def import_osm_hospitals(hospitals: str, districts: str) -> None:
+    from .directory import service as directory
+
+    for path in (hospitals, districts):
+        if not os.path.exists(path):
+            sys.exit(f"error: {path} not found. Run scripts/prepare_maps.sh first.")
+    with session_factory()() as db:
+        r = directory.import_osm(db, hospitals, districts)
+    print(f"OpenStreetMap hospitals: {r.imported} new, {r.updated} updated, {r.deactivated} no longer mapped, "
+          f"{r.linked} linked to onboarded hospitals; skipped {r.skipped_unnamed} unnamed, "
+          f"{r.skipped_outside} outside J&K, {r.skipped_other} other.")
+
+
 def seed_demo() -> None:
     from .doctors import service as doctors
     from .hospitals import schemas
@@ -238,12 +252,16 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--name", required=True)
     sub.add_parser("seed-demo")
     sub.add_parser("verify-audit")
+    oi = sub.add_parser("import-osm-hospitals", help="List real J&K hospitals from OpenStreetMap")
+    oi.add_argument("--hospitals", default="/map-data/jk-hospitals.geojsonseq")
+    oi.add_argument("--districts", default="/map-data/jk-districts.geojsonseq")
     ra = sub.add_parser("reset-access", help="Recover an account: clear MFA, revoke sessions, unlock")
     ra.add_argument("--email", required=True)
     ra.add_argument("--password", action="store_true", help="also set a new password (PRANA_ADMIN_PASSWORD or prompt)")
     a = p.parse_args(argv)
     {"create-admin": lambda: create_admin(a.email, a.name), "seed-demo": seed_demo,
-     "verify-audit": verify_audit, "reset-access": lambda: reset_access(a.email, a.password)}[a.cmd]()
+     "verify-audit": verify_audit, "reset-access": lambda: reset_access(a.email, a.password),
+     "import-osm-hospitals": lambda: import_osm_hospitals(a.hospitals, a.districts)}[a.cmd]()
 
 
 if __name__ == "__main__":

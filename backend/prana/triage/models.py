@@ -27,6 +27,8 @@ class SymptomAssessment(Base, UUIDPk):
 
     # --- patient-reported ---
     symptoms_text: Mapped[str] = mapped_column(String(2000), nullable=False)
+    # Machine translation to English of spoken Hindi/Urdu (speech service), so the rules can read it.
+    symptoms_text_en: Mapped[str | None] = mapped_column(String(2000))
     input_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="TEXT")  # TEXT | SPEECH
     language: Mapped[str | None] = mapped_column(String(8))
     duration: Mapped[str | None] = mapped_column(String(32))
