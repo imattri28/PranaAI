@@ -11,6 +11,7 @@ import { useDocumentTitle } from '@/lib/hooks';
 import type { Session } from '@/lib/types';
 import { Alert, Button, Card, Checkbox, Field, Input, Spinner } from '@/components/ui';
 import { FormError, normaliseIndianMobile } from '@/features/public/_parts/forms';
+import { EmergencyCallPanel } from './_parts/EmergencyCallPanel';
 
 const phoneSchema = z.object({
   phone: z.string().refine((v) => normaliseIndianMobile(v) !== null, 'Enter a 10-digit Indian mobile number'),
@@ -111,8 +112,13 @@ export default function CareLogin() {
 
   const verifyError = verify.error instanceof ApiError && verify.error.code === 'OTP_INVALID' ? null : verify.error;
 
+  const fromEmergency = !!from && from.includes('mode=emergency');
   return (
     <div className="mx-auto max-w-md py-4">
+      {/* Calling never needs an account. */}
+      <div className="mb-6">
+        <EmergencyCallPanel compact={!fromEmergency} title="Emergency? Call first — you can sign in afterwards" />
+      </div>
       <div className="mb-6 text-center">
         <span className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-[var(--primary-light)] text-[var(--primary-ink)]">
           {phone ? <KeyRound className="size-5" aria-hidden /> : <Smartphone className="size-5" aria-hidden />}

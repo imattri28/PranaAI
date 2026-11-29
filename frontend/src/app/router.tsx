@@ -41,7 +41,8 @@ export const router = createBrowserRouter([
           { path: 'sign-in', element: page(() => import('@/features/auth/SignIn')) },
           { path: 'platform-admin/login', element: page(() => import('@/features/auth/SignIn')) },
           { path: 'login', element: <LegacyLoginRedirect /> },
-          { path: 'emergency', element: page(() => import('@/features/public/Emergency')) },
+          // One patient entry point: emergency is a mode of Find Care (call buttons need no sign-in).
+          { path: 'emergency', element: <Navigate to="/care?mode=emergency" replace /> },
           { path: 'accept-invite', element: page(() => import('@/features/auth/AcceptInvite')) },
           { path: '*', element: page(() => import('@/features/public/NotFound')) },
         ],
@@ -55,7 +56,7 @@ export const router = createBrowserRouter([
           { path: 'login', element: page(() => import('@/features/care/CareLogin')) },
           { path: 'results', element: PATIENT_ONLY(page(() => import('@/features/care/Results'))) },
           { path: 'hospitals/:id', element: PATIENT_ONLY(page(() => import('@/features/care/CareHospital'))) },
-          { path: 'emergency', element: <Navigate to="/emergency" replace /> },
+          { path: 'emergency', element: <Navigate to="/care?mode=emergency" replace /> },
           {
             element: <RequireRole roles={['PATIENT']} loginPath="/care/login"><Outlet /></RequireRole>,
             children: [

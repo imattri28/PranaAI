@@ -1,79 +1,180 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, api, get } from '@/lib/api';
 
-/** Speech input languages (browser speech recognition). Ported from the original emergency triage wizard. */
+/** Speech input languages. `whisper` is the code sent to the local Whisper service. */
 export const SPEECH_LANGUAGES = [
-  { code: 'en-IN', label: 'English (India)' },
-  { code: 'hi-IN', label: 'हिन्दी Hindi' },
-  { code: 'ur-IN', label: 'اردو Urdu' },
+  { code: 'en-IN', whisper: 'en', label: 'English' },
+  { code: 'hi-IN', whisper: 'hi', label: 'हिन्दी Hindi' },
+  { code: 'ur-IN', whisper: 'ur', label: 'اردو Urdu' },
 ] as const;
 export type SpeechLanguage = (typeof SPEECH_LANGUAGES)[number]['code'];
 
-// Minimal typing for the Web Speech API (not in lib.dom for every TS target).
+export interface SpeechResult { text: string; textEn: string | null; engine: 'server' | 'browser' }
+
+const MAX_SECONDS = 60;
+
+// ---- browser Web Speech API (fallback only: unsupported in Firefox/Brave, sends audio to the browser vendor)
 interface RecognitionResultEvent { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }
 interface Recognition {
   lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number;
-  onresult: ((e: RecognitionResultEvent) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void; stop: () => void; abort: () => void;
+  onresult: ((e: RecognitionResultEvent) => void) | null; onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null; start: () => void; stop: () => void; abort: () => void;
 }
 type RecognitionCtor = new () => Recognition;
-
 function recognitionCtor(): RecognitionCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-const ERRORS: Record<string, string> = {
-  'not-allowed': 'Microphone permission was not given. Allow the microphone in your browser settings, or type instead.',
-  'service-not-allowed': 'Speech recognition is blocked in this browser. Please type instead.',
+const MIC_ERRORS: Record<string, string> = {
+  NotAllowedError: 'Microphone permission was not given. Allow the microphone for this site in your browser, or type instead.',
+  NotFoundError: 'No microphone was found. Please type instead.',
+  NotReadableError: 'The microphone is being used by another app. Close it and try again, or type.',
+  SecurityError: 'The microphone only works on a secure (https) address. Please type instead.',
+};
+const BROWSER_ERRORS: Record<string, string> = {
+  'not-allowed': MIC_ERRORS.NotAllowedError,
   'no-speech': 'We did not hear anything. Try again closer to the microphone, or type instead.',
-  'audio-capture': 'No microphone was found. Please type instead.',
+  'audio-capture': MIC_ERRORS.NotFoundError,
   network: 'Speech recognition needs an internet connection. Please type instead.',
 };
 
+function pickMime(): string {
+  const types = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'];
+  return types.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(t)) ?? '';
+}
+
 /**
- * Browser speech-to-text. Audio is processed by the browser's speech service (for Chrome, Google's), not by
- * Prana AI; only the resulting text is sent with the patient's intake.
+ * Voice input. Preferred path: record with MediaRecorder and transcribe on this server with Whisper (works in
+ * every modern browser, audio is not stored). Fallback when the server cannot transcribe: the browser's own
+ * speech recognition, where available.
  */
-export function useSpeechInput(onText: (text: string) => void) {
-  const Ctor = recognitionCtor();
-  const [listening, setListening] = useState(false);
+export function useSpeechInput(onResult: (r: SpeechResult) => void) {
+  const status = useQuery({
+    queryKey: ['speech', 'status'], staleTime: 60_000, retry: false,
+    queryFn: () => get<{ available: boolean; reason: string | null }>('/speech/status', { auth: false }),
+  });
+  const canRecord = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+  const serverReady = !!status.data?.available && canRecord;
+  const Browser = recognitionCtor();
+  const mode: 'server' | 'browser' | 'none' = serverReady ? 'server' : Browser ? 'browser' : 'none';
+
+  const [phase, setPhase] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [seconds, setSeconds] = useState(0);
+  const [level, setLevel] = useState(0);
   const [interim, setInterim] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const rec = useRef<Recognition | null>(null);
-  const cb = useRef(onText);
-  cb.current = onText;
+  const cb = useRef(onResult);
+  cb.current = onResult;
+  const cleanup = useRef<() => void>(() => undefined);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const browserRef = useRef<Recognition | null>(null);
 
-  useEffect(() => () => rec.current?.abort(), []);
+  useEffect(() => () => cleanup.current(), []);
 
-  const start = useCallback((lang: SpeechLanguage) => {
-    if (!Ctor) { setError('Speech input is not supported in this browser. Please type instead.'); return; }
-    rec.current?.abort();
-    const r = new Ctor();
-    r.lang = lang;
-    r.interimResults = true;
-    r.continuous = false;
-    r.maxAlternatives = 1;
+  const startServer = useCallback(async (lang: SpeechLanguage) => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      setError(MIC_ERRORS[(e as DOMException).name] ?? 'Could not start the microphone. Please type instead.');
+      return;
+    }
+    const mime = pickMime();
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks: Blob[] = [];
+    // A simple input level meter so people can see that they are being heard.
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    let raf = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      setLevel(Math.min(1, peak / 64));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      setSeconds(s);
+      if (s >= MAX_SECONDS && rec.state === 'recording') rec.stop();
+    }, 250);
+    cleanup.current = () => {
+      window.clearInterval(timer); cancelAnimationFrame(raf);
+      stream.getTracks().forEach((t) => t.stop()); void ctx.close().catch(() => undefined);
+      if (rec.state === 'recording') rec.stop();
+    };
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      cleanup.current(); cleanup.current = () => undefined;
+      setLevel(0);
+      const type = (rec.mimeType || mime || 'audio/webm').split(';')[0];
+      const blob = new Blob(chunks, { type });
+      if (blob.size < 2000) { setPhase('idle'); setError('That was too short. Hold on a moment longer, then press stop.'); return; }
+      setPhase('transcribing');
+      try {
+        const whisper = SPEECH_LANGUAGES.find((l) => l.code === lang)?.whisper;
+        const res = await api<{ text: string; text_en: string | null }>(`/speech/transcribe${whisper ? `?language=${whisper}` : ''}`, {
+          method: 'POST', raw: blob, headers: { 'Content-Type': type }, timeoutMs: 90_000,
+        });
+        if (!res.text.trim()) setError('We could not make out any words. Try again, or type instead.');
+        else cb.current({ text: res.text.trim(), textEn: res.text_en?.trim() || null, engine: 'server' });
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : 'Speech recognition failed. Please type instead.');
+      } finally {
+        setPhase('idle');
+      }
+    };
+    recRef.current = rec;
+    setError(null); setSeconds(0); setPhase('recording');
+    rec.start(250);
+  }, []);
+
+  const startBrowser = useCallback((lang: SpeechLanguage) => {
+    if (!Browser) return;
+    const r = new Browser();
+    r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = (e) => {
-      let finalText = '';
-      let partial = '';
+      let final = ''; let partial = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        if (res.isFinal) finalText += res[0].transcript; else partial += res[0].transcript;
+        if (res.isFinal) final += res[0].transcript; else partial += res[0].transcript;
       }
       setInterim(partial);
-      if (finalText.trim()) cb.current(finalText.trim());
+      if (final.trim()) cb.current({ text: final.trim(), textEn: null, engine: 'browser' });
     };
-    r.onerror = (e) => { setError(ERRORS[e.error] ?? 'Speech input stopped. You can type instead.'); setListening(false); };
-    r.onend = () => { setListening(false); setInterim(''); };
+    r.onerror = (e) => { setError(BROWSER_ERRORS[e.error] ?? 'Speech input stopped. You can type instead.'); setPhase('idle'); };
+    r.onend = () => { setPhase('idle'); setInterim(''); };
+    browserRef.current = r;
     setError(null);
-    rec.current = r;
-    try { r.start(); setListening(true); } catch { setError('Could not start the microphone. Please type instead.'); }
-  }, [Ctor]);
+    try { r.start(); setPhase('recording'); } catch { setError('Could not start the microphone. Please type instead.'); }
+  }, [Browser]);
 
-  const stop = useCallback(() => { rec.current?.stop(); }, []);
+  // Decide the engine at tap time. If the server check has not finished yet, wait for it: falling back to the
+  // browser engine just because the check was slow is what made voice input unreliable before.
+  const start = useCallback(async (lang: SpeechLanguage) => {
+    let available = status.data?.available;
+    if (available === undefined) {
+      setPhase('transcribing');
+      available = (await status.refetch()).data?.available ?? false;
+      setPhase('idle');
+    }
+    if (available && canRecord) void startServer(lang);
+    else if (Browser) startBrowser(lang);
+    else setError('Speech input is not available in this browser. Please type instead.');
+  }, [status, canRecord, Browser, startServer, startBrowser]);
 
-  return { supported: !!Ctor, listening, interim, error, start, stop };
+  const stop = useCallback(() => {
+    if (recRef.current?.state === 'recording') recRef.current.stop();
+    browserRef.current?.stop();
+  }, []);
+
+  return { mode, phase, seconds, maxSeconds: MAX_SECONDS, level, interim, error, start, stop, checking: status.isPending };
 }

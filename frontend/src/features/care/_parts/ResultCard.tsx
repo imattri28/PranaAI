@@ -4,6 +4,7 @@ import type { MatchResult } from '@/lib/types';
 import { Badge, Card, DemoBadge, Freshness, StatusChip } from '@/components/ui';
 import { btn } from '@/features/public/_parts/content';
 import { displayPhone, typeLabel } from '@/features/public/_parts/labels';
+import { formatMinutes } from '@/components/map/basemap';
 
 const FACTOR_LABEL: Record<string, string> = {
   capability: 'Offers the services you need',
@@ -28,7 +29,9 @@ export function SpecialistStatus({ status }: { status: string }) {
   }
 }
 
-export function ResultCard({ r, rank, requestHref }: { r: MatchResult; rank: number; requestHref: string }) {
+export function ResultCard({ r, rank, requestHref, onShowRoute, emergency }: {
+  r: MatchResult; rank: number; requestHref: string; onShowRoute?: () => void; emergency?: boolean;
+}) {
   const h = r.hospital;
   const factors = Object.entries(r.factors);
   return (
@@ -46,7 +49,7 @@ export function ResultCard({ r, rank, requestHref }: { r: MatchResult; rank: num
             <p className="mt-0.5 text-xs text-[var(--text-faint)]">{typeLabel(h.hospital_type)} · {h.city}, {h.district.name}{h.is_24x7 ? ' · Open 24×7' : ''}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1"><MapPin className="size-4" aria-hidden />{r.distance_km} km away</span>
-              <span className="inline-flex items-center gap-1"><Navigation className="size-4" aria-hidden />about {r.estimated_travel_minutes} min by road <span className="text-xs text-[var(--text-faint)]">(estimate, ~{r.estimated_road_km} km)</span></span>
+              <span className="inline-flex items-center gap-1"><Navigation className="size-4" aria-hidden />about {formatMinutes(r.estimated_travel_minutes)} by road <span className="text-xs text-[var(--text-faint)]">({r.travel_source === 'osrm' ? 'road route' : 'straight-line estimate'}, ~{r.estimated_road_km} km)</span></span>
             </p>
           </div>
         </div>
@@ -117,7 +120,10 @@ export function ResultCard({ r, rank, requestHref }: { r: MatchResult; rank: num
             <Phone className="size-4" aria-hidden />Call
           </a>
         )}
-        <Link to={requestHref} className={btn('primary', 'sm', 'ml-auto')}>Request confirmation</Link>
+        {onShowRoute && (
+          <button type="button" onClick={onShowRoute} className={btn('secondary', 'sm')}><Navigation className="size-4" aria-hidden />Route</button>
+        )}
+        <Link to={requestHref} className={btn('primary', 'sm', 'ml-auto')}>{emergency ? 'Alert hospital & ask for a bed' : 'Request confirmation'}</Link>
       </div>
     </Card>
   );

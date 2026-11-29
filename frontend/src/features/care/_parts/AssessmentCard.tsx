@@ -58,6 +58,7 @@ export function AssessmentCard({ a, audience = 'patient', className }: { a: Asse
       <Section icon={<User className="size-3.5" aria-hidden />} title={audience === 'hospital' ? 'Patient reported' : 'You told us'}
         source={a.reported.input_mode === 'SPEECH' ? `patient · spoken${a.reported.language ? ` (${a.reported.language})` : ''}` : 'patient · typed'}>
         <p className="whitespace-pre-line">“{a.reported.symptoms_text}”</p>
+        {a.reported.symptoms_text_en && <p className="mt-0.5 text-xs text-[var(--text-muted)]">Machine translation: “{a.reported.symptoms_text_en}”</p>}
         <p className="mt-1 text-xs text-[var(--text-muted)]">
           {[durationLabel(a.reported.duration) && `For ${durationLabel(a.reported.duration)!.toLowerCase()}`,
             a.reported.severity && `Severity ${a.reported.severity}/10`,
@@ -71,6 +72,13 @@ export function AssessmentCard({ a, audience = 'patient', className }: { a: Asse
           </dl>
         )}
       </Section>
+
+      {a.decision.model_flagged_emergency && (
+        <div role="alert" className="rounded-[var(--radius-sm)] border border-[var(--critical)] bg-[var(--critical-soft)] p-3 text-sm text-[var(--critical-ink)]">
+          <strong>This may be an emergency.</strong> The symptom model thought so, although no emergency warning sign was recognised.
+          {audience === 'patient' ? <> If you are worried, <a href="tel:112" className="font-bold underline">call 112</a> or <a href="tel:108" className="font-bold underline">108</a> now.</> : ' Consider calling the patient promptly.'}
+        </div>
+      )}
 
       <Section icon={<ShieldCheck className="size-3.5" aria-hidden />} title="Safety rules" source={`rules ${a.rules.version}`}>
         {a.rules.red_flags.length ? (

@@ -178,7 +178,7 @@ export interface Assessment {
   id: string;
   created_at: string;
   reported: {
-    symptoms_text: string; input_mode: 'TEXT' | 'SPEECH'; language: string | null; duration: string | null;
+    symptoms_text: string; symptoms_text_en?: string | null; input_mode: 'TEXT' | 'SPEECH'; language: string | null; duration: string | null;
     severity: number | null; age_years: number | null; medical_history: string | null; medications: string | null;
     allergies: string | null;
   };
@@ -194,7 +194,7 @@ export interface Assessment {
     } | null;
   };
   decision: {
-    urgency: Urgency; basis: string[];
+    urgency: Urgency; basis: string[]; model_flagged_emergency?: boolean;
     need: { code: string; label: string; specialty: string | null; services: string[]; resources: string[] } | null;
   };
   disclaimer: string;
@@ -206,6 +206,8 @@ export interface MatchResult {
   distance_km: number;
   estimated_road_km: number;
   estimated_travel_minutes: number;
+  /** "osrm" = road route on the J&K OpenStreetMap network; "estimate" = straight-line estimate. */
+  travel_source?: 'osrm' | 'estimate';
   factors: Record<string, { weight: number; value: number; points: number }>;
   resources: ResourceState[];
   specialist_status: string;
@@ -219,8 +221,31 @@ export interface DiscoverResponse {
   results: MatchResult[];
   excluded_count: number;
   radius_km: number;
-  method: { type: string; ruleset: string; clinical_review_status: string; weights: Record<string, number> };
+  /** Real hospitals listed in OpenStreetMap that are not on Prana AI (no availability data). */
+  directory: DirectoryFacility[];
+  routing: { source: 'osrm' | 'estimate' | null; note: string };
+  method: { type: string; ruleset: string; clinical_review_status: string; weights: Record<string, number>; urgency?: string };
   disclaimer: string;
+}
+
+export interface DirectoryFacility {
+  id: string;
+  name: string;
+  facility_type: string;
+  ownership: 'PUBLIC' | 'PRIVATE' | null;
+  district: string;
+  address: string | null;
+  phone: string | null;
+  website: string | null;
+  emergency: boolean | null;
+  location: { lat: number; lon: number };
+  distance_km: number;
+  estimated_road_km: number;
+  estimated_travel_minutes: number;
+  travel_source: 'osrm' | 'estimate';
+  source: string;
+  source_ref: string;
+  attribution: string;
 }
 
 export interface Ruleset {

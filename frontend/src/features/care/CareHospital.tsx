@@ -15,6 +15,7 @@ import { FormError, normaliseIndianMobile, serverFieldErrors } from '@/features/
 import { AvailabilitySection, HospitalHeader, RosterSection, ServicesSection, useHospital } from '@/features/public/_parts/hospital';
 import { useRuleset } from './_parts/ruleset';
 import { AssessmentCard } from './_parts/AssessmentCard';
+import { ResultsMap } from './_parts/ResultsMap';
 
 const URGENCY_RANK: Record<Urgency, number> = { ROUTINE: 0, URGENT: 1, EMERGENCY: 2 };
 
@@ -41,6 +42,9 @@ export default function CareHospital() {
   useDocumentTitle(hospital.data?.name ?? 'Hospital');
   const formRef = useRef<HTMLDivElement>(null);
   const wantsRequest = params.get('request') === '1';
+  const lat = Number(params.get('lat')); const lon = Number(params.get('lon'));
+  const origin = params.get('lat') && params.get('lon') && Number.isFinite(lat) && Number.isFinite(lon)
+    ? { lat, lon, place: 'Your search location' } : null;
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -71,6 +75,10 @@ export default function CareHospital() {
       </button>
       <HospitalHeader hospital={h}
         actions={<a href="#request" className={btn('primary')} onClick={(e) => { e.preventDefault(); formRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }}>Ask this hospital to confirm</a>} />
+      {origin && (
+        <ResultsMap origin={origin} results={[]} height={300}
+          selected={{ id: h.id, name: h.name, lat: h.location.lat, lon: h.location.lon }} onSelect={() => undefined} />
+      )}
       <AvailabilitySection hospitalId={h.id} />
       <div ref={formRef} id="request" className="scroll-mt-20">
         <RequestCard hospitalId={h.id} hospitalName={h.name} initialNeed={params.get('need') ?? ''}

@@ -6,7 +6,7 @@
    - static assets     -> cache first, filled from network on first use.
    The map tiles stay network-only (they are cross-origin); offline, the app's
    R-18 fallback hospital list still works. */
-const CACHE = "prana-shell-v1";
+const CACHE = "prana-shell-v2";
 const SHELL = [
   "/",
   "/index.html",
@@ -32,6 +32,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
   if (url.origin === self.location.origin && url.pathname.startsWith("/api/")) return; // live data only
+  // Offline map: the browser fetches byte ranges of one large file; partial responses cannot be cached here.
+  if (url.origin === self.location.origin && url.pathname.startsWith("/maps/")) return;
+  if (e.request.headers.has("range")) return;
 
   if (e.request.mode === "navigate") {
     e.respondWith(

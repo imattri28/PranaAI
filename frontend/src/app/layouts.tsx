@@ -58,7 +58,8 @@ export function PublicLayout() {
           </nav>
           <div className="hidden items-center gap-2 md:flex">
             <Link to="/sign-in" className="rounded-md px-3 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)]">{ORG_SIGN_IN_LABEL}</Link>
-            <Link to="/emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90">Emergency</Link>
+            <Link to="/care" className="rounded-[var(--radius-sm)] bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--primary-dark)]">Find care</Link>
+            <Link to="/care?mode=emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90" aria-label="Emergency: find emergency care now">SOS</Link>
           </div>
           <button className="rounded-md p-2 md:hidden" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu">
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
@@ -66,7 +67,7 @@ export function PublicLayout() {
         </div>
         {open && (
           <nav className="border-t border-[var(--border)] px-4 py-2 md:hidden" aria-label="Mobile">
-            {[{ to: '/emergency', label: 'Emergency' }, ...publicLinks, { to: '/sign-in', label: ORG_SIGN_IN_LABEL }].map((l) => (
+            {[{ to: '/care?mode=emergency', label: 'Emergency (SOS)' }, ...publicLinks, { to: '/sign-in', label: ORG_SIGN_IN_LABEL }].map((l) => (
               <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="block rounded-md px-2 py-2.5 text-sm font-medium text-[var(--text-main)]">{l.label}</Link>
             ))}
           </nav>
@@ -86,7 +87,7 @@ export function SiteFooter() {
           <Logo />
           <p className="text-sm text-[var(--text-muted)]">Healthcare resource intelligence for Jammu &amp; Kashmir. Every hospital connected, every resource visible.</p>
         </div>
-        <FooterCol title="Patients" links={[['/care', 'Find care'], ['/emergency', 'Emergency'], ['/care/login', 'Patient sign in'], ['/network', 'Hospital network']]} />
+        <FooterCol title="Patients" links={[['/care', 'Find care'], ['/care?mode=emergency', 'Emergency'], ['/care/login', 'Patient sign in'], ['/network', 'Hospital network']]} />
         <FooterCol title="Hospitals & authorities" links={[['/register-hospital', 'Register a hospital'], ['/sign-in', ORG_SIGN_IN_LABEL], ['/contact', 'Contact']]} />
         <FooterCol title="Legal" links={[['/privacy', 'Privacy policy'], ['/terms', 'Terms of use'], ['/about', 'About Prana AI']]} />
       </div>
@@ -133,7 +134,7 @@ export function CareLayout() {
               </NavLink>
             ))}
           </nav>
-          <Link to="/emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-1.5 text-sm font-semibold text-white">Emergency</Link>
+          <Link to="/care?mode=emergency" className="rounded-[var(--radius-sm)] bg-[var(--critical)] px-3 py-1.5 text-sm font-semibold text-white">Emergency</Link>
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6"><Outlet /></main>

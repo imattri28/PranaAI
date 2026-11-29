@@ -104,6 +104,8 @@ export interface RequestOptions {
   method?: string;
   body?: unknown;
   form?: FormData;
+  /** Binary body sent as-is (its Content-Type comes from `headers`), e.g. a voice recording. */
+  raw?: Blob;
   headers?: Record<string, string>;
   auth?: boolean;
   timeoutMs?: number;
@@ -112,7 +114,7 @@ export interface RequestOptions {
 
 export async function api<T = unknown>(path: string, opts: RequestOptions = {}, retry = true): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers || {}) };
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.body !== undefined && !opts.raw) headers['Content-Type'] = 'application/json';
   if (opts.auth !== false && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 15000);
@@ -120,9 +122,9 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}, 
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
-      method: opts.method || (opts.body !== undefined || opts.form ? 'POST' : 'GET'),
+      method: opts.method || (opts.body !== undefined || opts.form || opts.raw ? 'POST' : 'GET'),
       headers,
-      body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
+      body: opts.raw ?? opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       credentials: 'include',
       signal: ctrl.signal,
     });
