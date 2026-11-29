@@ -1,0 +1,80 @@
+# Prana AI — notes for AI coding assistants
+
+Real-time healthcare resource intelligence & hospital coordination platform for Jammu & Kashmir, India.
+Start with `README.md`, then `docs/ROADMAP.md` (status + next priorities) and `docs/ARCHITECTURE.md`.
+
+## Non-negotiable rules
+
+- **The product is "Prana AI".** Never use the name "CAREGRID" in code, UI, docs or commits. The
+  `0X_CAREGRID_*.docx` files and `README.txt` in the repo root are *reference material only*: read them,
+  never commit them (they are gitignored).
+- **Commits are authored by the repository owner only.** Do NOT add `Co-Authored-By: Claude …` or any AI
+  attribution to commit messages or PR descriptions.
+- **Before every commit**, review `git status` / `git diff --cached --stat`. Never commit: `.env`, the CAREGRID
+  docs, `test_run*.txt`, one-off scripts (`apply_fix.py`, `add_fixture.py`, `verify_req.py`,
+  `original_test_phase2.py`), database dumps, `dist/`, `node_modules/`, `__pycache__/`.
+- **Inspect before changing.** Existing features work; evolve them, don't rewrite them. Keep the legacy
+  `/api/*` emergency modules working.
+- **Never mark a failing test as passed, never disable a test to go green.** Report real results.
+- **Honesty in product copy:** availability is hospital-reported and is not a booking; Prana AI does not
+  diagnose; it is not ABDM certified/integrated; legal compliance is not claimed; demo data is synthetic and
+  must stay labelled (`is_synthetic`).
+- No hardcoded secrets; new settings go in `backend/prana/core/config.py` **and** `.env.example`.
+
+## Layout
+
+```
+backend/main.py, backend/*.py   legacy v0 modules (/api/*): triage, routing, ER bed locks, clinic, ambulance, family circle
+backend/prana/                  v1 platform (/api/v1), modular monolith — each module: models.py, schemas.py, service.py, router.py
+  core/                         config, db, errors (envelope), rbac, deps (auth), tenancy, security, events (outbox), ratelimit, metrics
+  identity/ hospitals/ resources/ doctors/ integrations/ patients/ matching/ referrals/ notifications/ analytics/ realtime/ audit/ geo/
+  cli.py                        create-admin, seed-demo (refused in staging/production), verify-audit
+  worker.py                     outbox publishing, referral expiry, stale alerts, hourly snapshots
+backend/migrations/             Alembic (0001 schema, 0002 catalogues, 0003 integrity, 0004 TOTP replay)
+frontend/src/                   React 19 + Vite + TypeScript + Tailwind v4 + TanStack Query + React Router
+  lib/                          api.ts (typed client, refresh + CSRF), auth.tsx, types.ts, hooks.ts, format.ts
+  components/ui/                design system (StatusChip/Freshness must accompany any availability figure)
+  app/                          router.tsx, layouts.tsx
+  features/{public,care,auth,hospital,command,admin}/   pages (+ _parts/ helpers)
+  App.jsx, components/*.jsx     legacy emergency app, mounted at /emergency
+frontend/nginx/                 reverse proxy (/api, /ws, SSE) + security headers include
+integration-agent/              outbound-only reference HMIS connector (stdlib Python)
+tests/                          legacy tests (test_*.py) + tests/api_v1 (platform, real PostgreSQL)
+docs/                           PRD, ARCHITECTURE, DATABASE, API_SPECIFICATION, INTEGRATION_GUIDE, SECURITY, DEPLOYMENT, ROADMAP
+```
+
+## Commands
+
+```bash
+docker compose up -d --build                                       # full stack: web :3000, API :8000 (/docs)
+docker compose exec prana-backend python -m prana.cli seed-demo    # synthetic demo data (password Prana-Demo-2026!)
+docker compose up -d postgres redis                                # data stores only, for local dev/tests
+
+pytest                                       # from repo root; uses its own prana_test DB on localhost:5433
+cd backend && ruff check . && alembic check  # lint + model/migration drift (also run alembic upgrade/downgrade)
+cd frontend && npm run typecheck && npm test && npm run build
+```
+
+Local dev without Docker for the app: `cd backend && alembic upgrade head && uvicorn main:app --reload`,
+`cd frontend && npm run dev` (Vite proxies `/api` and `/ws`; override target with `VITE_API_PROXY`).
+
+## Conventions & gotchas
+
+- **Backend:** transactions are committed explicitly in service functions (data + audit row + outbox event
+  together). Hospital-owned access goes through `core/tenancy.authorize_hospital` (cross-tenant ⇒ 404).
+  Permissions live in `core/rbac.py`; never rely on the UI to hide things. Errors use
+  `{"error": {code, message, details, request_id}}` via `core/errors.py`.
+- **Resource counts:** clients send total / occupied / reserved / out_of_service; `operational_capacity`
+  and `available` are generated columns. All updates go through `resources.service.apply_update`.
+- **Schema changes:** edit models, `alembic revision --autogenerate`, then review by hand (CHECK constraints
+  are not autogenerated; PostGIS tiger tables are excluded in `migrations/env.py`).
+- **Tests:** platform tests need PostgreSQL running; they create/migrate `prana_test` and refuse non-`_test`
+  databases. Use the factories in `tests/api_v1/conftest.py`. Test emails must use a real-looking domain
+  (e.g. `example.com`; `.test` is rejected by email validation).
+- **Frontend:** never show a green "available" without last-updated + source; never colour-only status;
+  every async view needs loading / error / empty states; forms use react-hook-form + zod.
+- **Windows:** run the backend from `backend/` (`uvicorn main:app`). `.gitattributes` keeps `*.sh`,
+  Dockerfiles, `*.py`, `*.yml` and `*.conf` at LF line endings, which the containers require.
+- Avoid running a heavy `docker build` while tests use the database container; on this project it once
+  pushed Docker into memory pressure and crashed PostgreSQL into recovery mode.
+- The logging `extra=` dict must not use reserved LogRecord keys (`name`, `msg`, `args`, `filename`, …).
