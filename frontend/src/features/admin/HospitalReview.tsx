@@ -50,6 +50,15 @@ export default function HospitalReview() {
                 actions={<Button variant="secondary" icon={<UserPlus className="size-4" aria-hidden />} onClick={() => setInviteOpen(true)}>Invite hospital administrator</Button>} />
               <div className="grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
+                  {h.claimed_listing && (
+                    <Alert tone={h.claimed_listing.far ? 'warning' : 'info'} title={`Claims the OpenStreetMap listing “${h.claimed_listing.name}”`}>
+                      {h.claimed_listing.distance_m !== null && <>The applicant's location is {h.claimed_listing.distance_m >= 1000
+                        ? `${(h.claimed_listing.distance_m / 1000).toFixed(1)} km` : `${h.claimed_listing.distance_m} m`} from where OpenStreetMap places it.{' '}</>}
+                      {h.claimed_listing.far && <strong>That is far — confirm this is the same facility before verifying. </strong>}
+                      {h.claimed_listing.linked ? 'Linked: the listing now shows as this hospital.' : 'Verifying links the listing to this hospital, so it stops appearing as “not connected”.'}
+                      {h.claimed_listing.url && <> <a href={h.claimed_listing.url} target="_blank" rel="noopener noreferrer" className="font-medium underline">View on OpenStreetMap</a></>}
+                    </Alert>
+                  )}
                   <FacilityCard h={h} />
                   <HistoryCard q={history} />
                 </div>

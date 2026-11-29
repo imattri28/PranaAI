@@ -16,7 +16,7 @@ from ..core.events import emit
 from ..core.rbac import Principal, Role
 from ..core.security import utcnow
 from ..geo.models import District
-from . import schemas
+from . import publication, schemas
 from .models import Department, Hospital, HospitalService, HospitalVerification, ServiceType, Specialty
 
 # Allowed verification transitions (platform operations only).
@@ -96,9 +96,66 @@ def submit_registration(db: Session, req: schemas.RegistrationRequest) -> Hospit
     applicant = req.applicant.model_dump()
     applicant["email"] = normalise_email(str(req.applicant.email))
     applicant["phone"] = normalise_phone(req.applicant.phone)
-    h = create_hospital(db, req.hospital, actor=None, status="PENDING", evidence={"applicant": applicant})
+    evidence: dict[str, Any] = {"applicant": applicant}
+    claim = _claimable_listing(db, req.directory_facility_id) if req.directory_facility_id else None
+    if claim is not None:
+        listing, lat, lon = claim
+        from ..geo.routing import haversine_km
+
+        evidence["claim"] = {"directory_facility_id": str(listing.id), "source": listing.source,
+                             "source_ref": listing.source_ref, "listing_name": listing.name,
+                             "distance_m": round(haversine_km(lat, lon, req.hospital.location.lat,
+                                                              req.hospital.location.lon) * 1000)}
+    h = create_hospital(db, req.hospital, actor=None, status="PENDING", evidence=evidence)
+    if claim is not None:
+        h.claimed_directory_id = claim[0].id
     db.commit()
     return h
+
+
+CLAIM_WARN_DISTANCE_M = 500
+
+
+def _claimable_listing(db: Session, listing_id: uuid.UUID):
+    """The listing and its coordinates, if it can be claimed: active, not yet linked, no open application."""
+    from sqlalchemy import func
+
+    from ..directory.models import DirectoryFacility
+
+    row = db.execute(select(DirectoryFacility, func.ST_Y(func.Geometry(DirectoryFacility.location)),
+                            func.ST_X(func.Geometry(DirectoryFacility.location)))
+                     .where(DirectoryFacility.id == listing_id)).first()
+    if row is None or not row[0].is_active:
+        raise NotFound("Listing not found")
+    listing = row[0]
+    if listing.linked_hospital_id is not None:
+        raise Conflict("This hospital is already on Prana AI", code="CLAIM_ALREADY_LINKED")
+    open_claim = db.execute(select(Hospital.id).where(
+        Hospital.claimed_directory_id == listing.id,
+        Hospital.verification_status.in_(("PENDING", "UNDER_REVIEW")))).first()
+    if open_claim:
+        raise Conflict("An application for this hospital is already being reviewed", code="CLAIM_PENDING")
+    return listing, row[1], row[2]
+
+
+def claim_info(db: Session, h: Hospital) -> dict[str, Any] | None:
+    if not h.claimed_directory_id:
+        return None
+    from ..directory.models import DirectoryFacility
+
+    listing = db.get(DirectoryFacility, h.claimed_directory_id)
+    if listing is None:
+        return None
+    first = db.execute(select(HospitalVerification).where(HospitalVerification.hospital_id == h.id)
+                       .order_by(HospitalVerification.decided_at.asc()).limit(1)).scalar_one_or_none()
+    claim = ((first.evidence or {}).get("claim") if first else None) or {}
+    kind, num = listing.source_ref[:1], listing.source_ref[1:]
+    osm_type = {"n": "node", "w": "way", "r": "relation"}.get(kind)
+    distance = claim.get("distance_m")
+    return {"id": listing.id, "name": listing.name, "source": listing.source, "source_ref": listing.source_ref,
+            "url": f"https://www.openstreetmap.org/{osm_type}/{num}" if osm_type else None,
+            "distance_m": distance, "far": distance is not None and distance > CLAIM_WARN_DISTANCE_M,
+            "linked": listing.linked_hospital_id == h.id}
 
 
 def get_hospital(db: Session, hospital_id: uuid.UUID) -> Hospital:
@@ -135,7 +192,9 @@ def to_public(db: Session, hospitals: list[Hospital], *, admin: bool = False) ->
         }
         if admin:
             item.update(registration_number=h.registration_number, hfr_id=h.hfr_id, verified_at=h.verified_at,
-                        is_active=h.is_active, created_at=h.created_at)
+                        is_active=h.is_active, created_at=h.created_at, claimed_listing=claim_info(db, h))
+        else:
+            item = publication.filter_profile(item, publication.effective(h.publication))
         out.append(item)
     return out
 
@@ -186,6 +245,13 @@ def decide_verification(db: Session, principal: Principal, h: Hospital, decision
     h.verification_status = decision.to_status
     if decision.to_status == "VERIFIED":
         h.verified_at, h.verified_by = utcnow(), principal.user_id
+        if h.claimed_directory_id:
+            # The claimed OpenStreetMap listing is now represented by this connected hospital.
+            from ..directory.models import DirectoryFacility
+
+            listing = db.get(DirectoryFacility, h.claimed_directory_id)
+            if listing is not None and listing.linked_hospital_id in (None, h.id):
+                listing.linked_hospital_id = h.id
     db.add(HospitalVerification(hospital_id=h.id, from_status=current, to_status=decision.to_status,
                                 notes=decision.notes, decided_by=principal.user_id))
     audit.record(db, action="hospital.verification_changed", entity_type="hospital", entity_id=h.id,

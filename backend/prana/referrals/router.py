@@ -76,6 +76,13 @@ def directory_stats(db: DB):
     return directory.stats(db)
 
 
+@router.get("/directory/{facility_id}", summary="One OpenStreetMap listing, for claiming it (public)")
+def directory_listing(facility_id: uuid.UUID, db: DB):
+    from ..directory import service as directory
+
+    return directory.listing(db, facility_id)
+
+
 # ------------------------------------------------------------------ patient referrals
 class ReferralIn(BaseModel):
     hospital_id: uuid.UUID

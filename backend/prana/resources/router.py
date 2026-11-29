@@ -50,12 +50,16 @@ def public_availability(hospital_id: uuid.UUID, db: DB):
     h = get_hospital(db, hospital_id)
     if h.verification_status != "VERIFIED":
         raise NotFound("Hospital not found")
+    from ..hospitals import publication
+
     items = service.inventory_view(db, hospital_id)
     public_keys = ("resource_code", "name", "category", "total_capacity", "operational_capacity", "available",
                    "status", "reported_at", "source", "age_minutes", "freshness_threshold_minutes")
+    pub = publication.effective(h.publication)
     return {"hospital_id": hospital_id,
             "disclaimer": "Reported by the hospital. Availability is not a booking; confirm with the hospital.",
-            "items": [{k: i[k] for k in public_keys} for i in items]}
+            "counts_published": pub.availability_detail == "counts",
+            "items": publication.filter_resources([{k: i[k] for k in public_keys} for i in items], pub)}
 
 
 @router.put("/hospitals/{hospital_id}/resources/{resource_code}", summary="Report counts for one resource (portal)")

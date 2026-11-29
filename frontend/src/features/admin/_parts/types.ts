@@ -9,6 +9,11 @@ export interface AdminHospital extends Hospital {
   verified_at: string | null;
   is_active: boolean;
   created_at: string;
+  /** The OpenStreetMap listing this registration claims, if any. */
+  claimed_listing?: {
+    id: string; name: string; source: string; source_ref: string; url: string | null;
+    distance_m: number | null; far: boolean; linked: boolean;
+  } | null;
 }
 
 export interface Applicant { full_name: string; email: string; phone: string; designation: string }

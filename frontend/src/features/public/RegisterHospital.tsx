@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Building2, CheckCircle2, Crosshair, FileCheck2, MapPin, UserRound } from 'lucide-react';
-import { post } from '@/lib/api';
+import { get, post } from '@/lib/api';
 import { useCatalogue, useDocumentTitle } from '@/lib/hooks';
 import { Alert, Button, Card, Checkbox, ErrorState, Field, Input, Select } from '@/components/ui';
 import { DISTRICT_CENTROIDS } from '@/features/care/_parts/districts';
@@ -54,12 +54,23 @@ const FIELDS = [
 ] as const;
 
 interface RegistrationResult { hospital_id: string; code: string; verification_status: string; message: string }
+interface Listing {
+  id: string; name: string; facility_type: string; ownership: 'PUBLIC' | 'PRIVATE' | null; district: { code: string; name: string };
+  address: string | null; phone: string | null; website: string | null; location: { lat: number; lon: number };
+  source_ref: string; attribution: string; claim_status: 'CLAIMABLE' | 'PENDING' | 'LINKED';
+}
 
 const blank = (v: string) => (v.trim() ? v.trim() : null);
 
 export default function RegisterHospital() {
   useDocumentTitle('Register a hospital');
   const catalogue = useCatalogue();
+  const [params] = useSearchParams();
+  const claimId = params.get('claim');
+  const claim = useQuery({
+    queryKey: ['directory', claimId], enabled: !!claimId, retry: false,
+    queryFn: () => get<Listing>(`/directory/${claimId}`, { auth: false }),
+  });
   const [extra, setExtra] = useState<string[]>([]);
   const [geoMsg, setGeoMsg] = useState<string | null>(null);
 
@@ -74,6 +85,22 @@ export default function RegisterHospital() {
       declaration: false,
     },
   });
+
+  // Claiming an OpenStreetMap listing: prefill what the map knows; the applicant checks and completes the rest.
+  useEffect(() => {
+    const l = claim.data;
+    if (!l || l.claim_status !== 'CLAIMABLE') return;
+    const opts = { shouldDirty: true };
+    setValue('hospital.name', l.name, opts);
+    setValue('hospital.district_code', l.district.code, opts);
+    setValue('hospital.location.lat', String(l.location.lat), opts);
+    setValue('hospital.location.lon', String(l.location.lon), opts);
+    if ((HOSPITAL_TYPES as readonly string[]).includes(l.facility_type)) setValue('hospital.hospital_type', l.facility_type, opts);
+    if (l.ownership) setValue('hospital.ownership', l.ownership, opts);
+    if (l.address) setValue('hospital.address_line', l.address.slice(0, 300), opts);
+    if (l.phone) setValue('hospital.phone', l.phone, opts);
+    if (l.website && /^https?:\/\//.test(l.website)) setValue('hospital.website', l.website, opts);
+  }, [claim.data, setValue]);
 
   const lat = watch('hospital.location.lat');
   const lon = watch('hospital.location.lon');
@@ -123,6 +150,7 @@ export default function RegisterHospital() {
         phone: v.applicant.phone.trim(), designation: v.applicant.designation.trim(),
       },
       declaration: v.declaration,
+      directory_facility_id: claim.data?.claim_status === 'CLAIMABLE' ? claim.data.id : null,
     }, { auth: false }),
     onMutate: () => setExtra([]),
     onError: (err) => setExtra(applyServerErrors(err, setError, FIELDS)),
@@ -168,6 +196,27 @@ export default function RegisterHospital() {
         </p>
       </header>
 
+      {claimId && (
+        <div className="mb-6">
+          {claim.isPending ? <Alert tone="info">Loading the listing…</Alert>
+            : claim.isError ? <Alert tone="warning">That listing was not found. You can still register the hospital below.</Alert>
+              : claim.data.claim_status === 'CLAIMABLE' ? (
+                <Alert tone="info" title={`Claiming “${claim.data.name}”`}>
+                  We filled in what OpenStreetMap knows about this hospital ({claim.data.district.name} district). Check every field —
+                  especially the map pin — and add the registration number. Our team verifies the facility before it appears as connected.
+                  <span className="mt-1 block text-xs">Listing data {claim.data.attribution}.</span>
+                </Alert>
+              ) : claim.data.claim_status === 'PENDING' ? (
+                <Alert tone="warning" title="An application for this hospital is already being reviewed">
+                  If you are from this hospital and did not apply, please <Link to="/contact" className="underline">contact us</Link>.
+                </Alert>
+              ) : (
+                <Alert tone="success" title="This hospital is already on Prana AI">
+                  Ask its administrator to invite you as staff from the hospital portal.
+                </Alert>
+              )}
+        </div>
+      )}
       <form noValidate className="space-y-6" onSubmit={handleSubmit((v) => submit.mutate(v))}>
         <Card className="p-5 sm:p-6">
           <h2 className="mb-4 flex items-center gap-2 font-semibold text-[var(--text-main)]"><Building2 className="size-4 text-[var(--primary)]" aria-hidden />Facility</h2>

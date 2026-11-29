@@ -67,11 +67,19 @@ def _shift_out(s) -> dict:
 @router.get("/hospitals/{hospital_id}/doctors", summary="Doctor roster (public view for verified hospitals)")
 def list_doctors(hospital_id: uuid.UUID, db: DB, principal: OptionalPrincipal):
     staff_view = principal is not None and principal.can_on_hospital(Perm.HOSPITAL_VIEW, hospital_id)
+    items = service.roster(db, hospital_id, include_contact=staff_view)
     if not staff_view:
+        from ..hospitals import publication
+
         h = get_hospital(db, hospital_id)
         if h.verification_status != "VERIFIED":
             raise NotFound("Hospital not found")
-    return {"items": service.roster(db, hospital_id, include_contact=staff_view),
+        pub = publication.effective(h.publication)
+        items = publication.filter_roster(items, pub)
+        if pub.roster == "hidden":
+            return {"items": [], "roster_published": False,
+                    "note": "This hospital does not publish its doctor roster. Call the hospital to ask."}
+    return {"items": items,
             "note": "‘Scheduled’ duty is the published roster; ‘confirmed’ means hospital staff confirmed it."}
 
 

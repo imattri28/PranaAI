@@ -100,11 +100,12 @@ const STATUS_META: Record<AvailabilityStatus, { label: string; tone: Tone; Icon:
 };
 
 /** Status chip that never relies on colour alone: always icon + words. */
-export function StatusChip({ status, available }: { status: AvailabilityStatus; available?: number }) {
+/** `available` is omitted or null when the hospital publishes status only: then just the status label is shown. */
+export function StatusChip({ status, available }: { status: AvailabilityStatus; available?: number | null }) {
   const m = STATUS_META[status];
   return (
     <Badge tone={m.tone} icon={<m.Icon className="size-3.5" aria-hidden />}>
-      {status === 'AVAILABLE' && available !== undefined ? `${available} reported available` : m.label}
+      {status === 'AVAILABLE' && available !== undefined && available !== null ? `${available} reported available` : m.label}
     </Badge>
   );
 }

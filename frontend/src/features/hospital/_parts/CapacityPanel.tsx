@@ -121,6 +121,7 @@ export function RequestsAndPublicPanel({ hospitalId, openCount }: { hospitalId: 
             <li>Doctor roster: name, specialty, designation, qualification and whether on duty now (scheduled or confirmed)</li>
           </ul>
           <p>Never published: doctors’ contact details, patient requests, symptoms or identities, internal notes, staff accounts and integration details.</p>
+          <p>Hospital admins can hide bed numbers (status only), equipment, doctor names and email/website under <Link to="/hospital/publishing" className="font-medium text-[var(--primary)] hover:underline">Public listing</Link>.</p>
         </div>
       </Card>
     </div>

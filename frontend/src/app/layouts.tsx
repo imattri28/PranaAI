@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, Bell, Building2, CalendarClock, ClipboardList, Cpu, FileClock, Gauge, HeartPulse, History, Inbox,
+  Activity, Bell, Building2, Eye, CalendarClock, ClipboardList, Cpu, FileClock, Gauge, HeartPulse, History, Inbox,
   KeyRound, LayoutDashboard, LogOut, Map, Menu, Phone, PlugZap, Search, Settings, Shield, Stethoscope, User, Users, X,
 } from 'lucide-react';
 import { signInPathFor, useAuth } from '@/lib/auth';
@@ -167,6 +167,7 @@ export const HOSPITAL_NAV: NavItem[] = [
   { to: '/hospital/analytics', label: 'Analytics', Icon: Gauge },
   { to: '/hospital/staff', label: 'Staff', Icon: Shield, adminOnly: true },
   { to: '/hospital/profile', label: 'Hospital profile', Icon: Building2 },
+  { to: '/hospital/publishing', label: 'Public listing', Icon: Eye, adminOnly: true },
 ];
 
 export const COMMAND_NAV: NavItem[] = [
