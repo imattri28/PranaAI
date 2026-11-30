@@ -305,7 +305,7 @@ class ReplayEngine:
 INTAKE_BY_ID = {i["id"]: i for i in INTAKES}
 
 # Recorded outputs we do not seed from because the small model chose an implausible type of care (the rules still
-# behave safely; see docs/ACCESS_AND_INTAKE.md "Known model limitations"):
+# behave safely; see docs/DEMO_GUIDE.md "Known model limitations"):
 #   bp-en: a routine blood-pressure refill classified as "needs ICU care".
 NOT_SEEDED = frozenset({"bp-en"})
 SEED_INTAKES = [i for i in INTAKES if i["id"] not in NOT_SEEDED]
