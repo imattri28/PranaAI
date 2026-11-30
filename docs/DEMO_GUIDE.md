@@ -115,3 +115,63 @@ To go back: `git switch -c rollback checkpoint/03-home-page`, then rebuild the c
 | Voice input or reply silent | `docker compose ps speech` must be healthy; allow the microphone in the browser |
 | Routes show "straight-line estimate" | The road graph is missing: run `scripts/prepare_maps.sh` once |
 | Laptop slow | `docker compose stop ollama speech` when not demonstrating voice and the model |
+
+## Appendix: every hospital login
+
+All use the password `Prana-Demo-2026!`. Every hospital here is fictional (synthetic data).
+
+| Hospital | Town (district) | Admin login | Staff login | Reports via |
+|---|---|---|---|---|
+| Tawi Institute of Medical Sciences | Jammu (Jammu) | `tims@prana.example` | `tims.desk@prana.example` | HMIS connector |
+| Trikuta Heart & Vascular Institute | Jammu (Jammu) | `trikuta-heart@prana.example` | `trikuta-heart.desk@prana.example` | HMIS connector |
+| Bahu Fort Multispeciality Hospital | Jammu (Jammu) | `bahu-fort@prana.example` | `bahu-fort.desk@prana.example` | staff portal |
+| Channi Mother & Child Hospital | Jammu (Jammu) | `channi-mch@prana.example` | `channi-mch.desk@prana.example` | REST API |
+| Nagrota Highway Trauma Centre | Nagrota (Jammu) | `nagrota-trauma@prana.example` | `nagrota-trauma.desk@prana.example` | staff portal |
+| Akhnoor Riverside Hospital | Akhnoor (Jammu) | `akhnoor@prana.example` | `akhnoor.desk@prana.example` | staff portal |
+| Suchetgarh Border Health Centre | R.S. Pura (Jammu) | `suchetgarh@prana.example` | `suchetgarh.desk@prana.example` | staff portal |
+| Samba Valley Hospital | Samba (Samba) | `samba-valley@prana.example` | `samba-valley.desk@prana.example` | staff portal |
+| Vijaypur Care Centre | Vijaypur (Samba) | `vijaypur@prana.example` | `vijaypur.desk@prana.example` | staff portal |
+| Ravi Lifeline Hospital | Kathua (Kathua) | `ravi-lifeline@prana.example` | `ravi-lifeline.desk@prana.example` | REST API |
+| Billawar Hill Health Centre | Billawar (Kathua) | `billawar@prana.example` | `billawar.desk@prana.example` | stopped reporting (shows as out of date) |
+| Hiranagar Sewa Sadan | Hiranagar (Kathua) | `hiranagar@prana.example` | `hiranagar.desk@prana.example` | staff portal |
+| Devika Multispeciality Hospital | Udhampur (Udhampur) | `devika@prana.example` | `devika.desk@prana.example` | staff portal |
+| Chenani Highway Care Centre | Chenani (Udhampur) | `chenani@prana.example` | `chenani.desk@prana.example` | staff portal |
+| Ramnagar Health Centre | Ramnagar (Udhampur) | `ramnagar@prana.example` | `ramnagar.desk@prana.example` | staff portal |
+| Trikuta Foothills Hospital | Katra (Reasi) | `trikuta-foothills@prana.example` | `trikuta-foothills.desk@prana.example` | HMIS connector |
+| Chenab Bridge Hospital | Reasi (Reasi) | `chenab-bridge@prana.example` | `chenab-bridge.desk@prana.example` | staff portal |
+| Pir Panjal Medical Centre | Rajouri (Rajouri) | `pir-panjal@prana.example` | `pir-panjal.desk@prana.example` | staff portal |
+| Nowshera Frontier Hospital | Nowshera (Rajouri) | `nowshera@prana.example` | `nowshera.desk@prana.example` | staff portal |
+| Sunderbani Health Centre | Sunderbani (Rajouri) | `sunderbani@prana.example` | `sunderbani.desk@prana.example` | staff portal |
+| Poonch Valley Hospital | Poonch (Poonch) | `poonch-valley@prana.example` | `poonch-valley.desk@prana.example` | staff portal |
+| Mendhar Care Centre | Mendhar (Poonch) | `mendhar@prana.example` | `mendhar.desk@prana.example` | staff portal |
+| Chenab Valley Hospital | Doda (Doda) | `chenab-valley@prana.example` | `chenab-valley.desk@prana.example` | staff portal |
+| Bhaderwah Mountain Health Centre | Bhaderwah (Doda) | `bhaderwah@prana.example` | `bhaderwah.desk@prana.example` | staff portal |
+| Banihal Highway Trauma Centre | Banihal (Ramban) | `banihal@prana.example` | `banihal.desk@prana.example` | staff portal |
+| Ramban Riverside Health Centre | Ramban (Ramban) | `ramban@prana.example` | `ramban.desk@prana.example` | staff portal |
+| Chowgan Hospital | Kishtwar (Kishtwar) | `chowgan@prana.example` | `chowgan.desk@prana.example` | staff portal |
+| Chinar Institute of Medical Sciences | Srinagar (Srinagar) | `cims@prana.example` | `cims.desk@prana.example` | HMIS connector |
+| Dal View Super Speciality Hospital | Srinagar (Srinagar) | `dal-view@prana.example` | `dal-view.desk@prana.example` | HMIS connector |
+| Zabarwan Trauma & Orthopaedic Centre | Srinagar (Srinagar) | `zabarwan@prana.example` | `zabarwan.desk@prana.example` | REST API |
+| Hazratbal Children's Hospital | Srinagar (Srinagar) | `hazratbal-children@prana.example` | `hazratbal-children.desk@prana.example` | staff portal |
+| Nishat Women & Maternity Hospital | Srinagar (Srinagar) | `nishat-maternity@prana.example` | `nishat-maternity.desk@prana.example` | staff portal |
+| Jhelum Valley Multispeciality Hospital | Srinagar (Srinagar) | `jhelum-valley@prana.example` | `jhelum-valley.desk@prana.example` | staff portal |
+| Shalimar Community Hospital | Srinagar (Srinagar) | `shalimar@prana.example` | `shalimar.desk@prana.example` | staff portal |
+| Sindh Valley Hospital | Ganderbal (Ganderbal) | `sindh-valley@prana.example` | `sindh-valley.desk@prana.example` | staff portal |
+| Sonamarg Mountain Aid Centre | Sonamarg (Ganderbal) | `sonamarg@prana.example` | `sonamarg.desk@prana.example` | staff portal |
+| Karewa Hospital | Budgam (Budgam) | `karewa@prana.example` | `karewa.desk@prana.example` | staff portal |
+| Charar-e-Sharif Health Centre | Charar-e-Sharif (Budgam) | `charar@prana.example` | `charar.desk@prana.example` | staff portal |
+| Lidder Valley Hospital | Anantnag (Anantnag) | `lidder-valley@prana.example` | `lidder-valley.desk@prana.example` | HMIS connector |
+| Pahalgam Pilgrim Care Centre | Pahalgam (Anantnag) | `pahalgam@prana.example` | `pahalgam.desk@prana.example` | staff portal |
+| Kokernag Health Centre | Kokernag (Anantnag) | `kokernag@prana.example` | `kokernag.desk@prana.example` | stopped reporting (shows as out of date) |
+| Veshaw Valley Hospital | Kulgam (Kulgam) | `veshaw@prana.example` | `veshaw.desk@prana.example` | staff portal |
+| Apple Valley Hospital | Shopian (Shopian) | `apple-valley@prana.example` | `apple-valley.desk@prana.example` | staff portal |
+| Pampore Saffron City Hospital | Pampore (Pulwama) | `pampore@prana.example` | `pampore.desk@prana.example` | staff portal |
+| Rajpora Road Hospital | Pulwama (Pulwama) | `rajpora@prana.example` | `rajpora.desk@prana.example` | staff portal |
+| Tral Health Centre | Tral (Pulwama) | `tral@prana.example` | `tral.desk@prana.example` | staff portal |
+| Jhelum Gate Hospital | Baramulla (Baramulla) | `jhelum-gate@prana.example` | `jhelum-gate.desk@prana.example` | REST API |
+| Sopore Valley Hospital | Sopore (Baramulla) | `sopore@prana.example` | `sopore.desk@prana.example` | staff portal |
+| Uri Frontier Health Centre | Uri (Baramulla) | `uri@prana.example` | `uri.desk@prana.example` | staff portal |
+| Gulmarg Snow Care Clinic | Gulmarg (Baramulla) | `gulmarg@prana.example` | `gulmarg.desk@prana.example` | staff portal |
+| Lolab Valley Hospital | Kupwara (Kupwara) | `lolab@prana.example` | `lolab.desk@prana.example` | staff portal |
+| Handwara Health Centre | Handwara (Kupwara) | `handwara@prana.example` | `handwara.desk@prana.example` | staff portal |
+| Wular Lake Hospital | Bandipora (Bandipora) | `wular@prana.example` | `wular.desk@prana.example` | staff portal |
