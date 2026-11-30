@@ -635,10 +635,9 @@ class Seeder:
         db, now = self.db, self.now
         today = ist_day(now)
         now_ist = now.astimezone(pf.IST)
-        routine = [i for i in pf.SEED_INTAKES if i.get("severity", 5) <= 5]
-        reasons = [i["text"] for i in routine] + ["Follow-up after discharge", "Diabetes review",
-                                                  "Antenatal check-up", "Child vaccination due",
-                                                  "Thyroid report review", "Blood pressure follow-up"]
+        by_spec: dict[str | None, list[tuple[str, str | None]]] = defaultdict(list)
+        for text_, spec, sex in cat.VISIT_REASONS:
+            by_spec[spec].append((text_, sex))
         base = {"MEDICAL_COLLEGE": 16, "SUPER_SPECIALTY": 6, "MULTI_SPECIALTY": 8, "SUB_DISTRICT_HOSPITAL": 7,
                 "COMMUNITY_HEALTH_CENTRE": 4, "PRIMARY_HEALTH_CENTRE": 3}
         rows: list[dict[str, Any]] = []
@@ -646,7 +645,9 @@ class Seeder:
             if "OUTPATIENT" not in self.services[f.key]:
                 continue
             h, staff = self.hospitals[f.key], self.staff[f.key]
-            opd = [d for s, d in self.departments[f.key].items() if s not in pf.OPD_EXCLUDE] or [None]
+            # General OPD (None) plus every department that sees outpatients for the reasons we have.
+            opd: list[tuple[str | None, Any]] = [(None, None)] + [
+                (s, d) for s, d in self.departments[f.key].items() if s not in pf.OPD_EXCLUDE and by_spec.get(s)]
             for offset in range(-6, 4):
                 day = today + timedelta(days=offset)
                 if day.weekday() == 6:
@@ -654,8 +655,10 @@ class Seeder:
                 rr = pf.rng_for("visits", f.key, day)
                 tokens: dict[Any, int] = defaultdict(int)
                 for _ in range(int(base[f.type] * rr.uniform(0.6, 1.3) * (1.6 if f.key in pf.SHOWCASE else 1))):
-                    user, profile, district = rr.choice(self.patients)
-                    dept = rr.choice(opd) if rr.random() > 0.25 else None
+                    spec, dept = rr.choice(opd[1:]) if len(opd) > 1 and rr.random() > 0.25 else opd[0]
+                    reason, sex = rr.choice(by_spec[spec] + (by_spec["GENERAL_MEDICINE"] if spec is None else []))
+                    pool = [p for p in self.patients if not sex or p[1].gender == sex]
+                    user, profile, district = rr.choice(pool)
                     session = "MORNING" if rr.random() < 0.65 else "AFTERNOON"
                     requested_at = datetime.combine(day - timedelta(days=rr.randint(1, 3)), datetime.min.time(),
                                                     tzinfo=pf.IST) + timedelta(hours=rr.uniform(8, 21))
@@ -687,7 +690,7 @@ class Seeder:
                         responded = now - timedelta(minutes=5)
                     rows.append(dict(
                         id=uuid.uuid4(), reference=_ref("AP", rr), patient_user_id=user.id, hospital_id=h.id,
-                        department_id=dept, visit_date=day, session=session, reason=rr.choice(reasons),
+                        department_id=dept, visit_date=day, session=session, reason=reason,
                         contact_phone=user.phone, consent_id=self.consent(user, h, requested_at), status=status,
                         token_number=token, scheduled_time=time_str,
                         hospital_note="Please declare the reason at the OPD registration counter."
