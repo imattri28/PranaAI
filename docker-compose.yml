@@ -37,6 +37,8 @@ x-platform-env: &platform-env
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
   LOG_JSON: ${LOG_JSON:-true}
   RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}   # false only for automated browser tests
+  DEMO_SIMULATION_ENABLED: ${DEMO_SIMULATION_ENABLED:-false}   # development only: keep synthetic hospitals live
+  DEMO_SIMULATION_REQUESTS_PER_HOUR: ${DEMO_SIMULATION_REQUESTS_PER_HOUR:-6}
   PRANA_TRUST_PROXY: "true"          # the API sits behind the prana-frontend nginx proxy
 
 services:

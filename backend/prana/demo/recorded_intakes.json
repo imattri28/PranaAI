@@ -1,0 +1,1065 @@
+{
+ "provider": "ollama",
+ "model": "qwen2.5:3b",
+ "recorded_at": "2026-11-30T16:05:03+00:00",
+ "items": {
+  "cardiac-en": {
+   "status": "OK",
+   "latency_ms": 8728,
+   "data": {
+    "symptoms": [
+     {
+      "name": "chest pain",
+      "body_site": "seene mein dard"
+     },
+     {
+      "name": "left arm pain",
+      "body_site": "paseena aa rahi hai (left arm)"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CARDIAC_EMERGENCY",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long has the chest pain been present?",
+     "Is there any history of heart disease or diabetes in your family?",
+     "Has he taken his blood pressure medication recently?"
+    ],
+    "summary_en": "Patient's father has severe chest pain and sweating, with left arm involvement.",
+    "language_detected": null
+   }
+  },
+  "cardiac-hinglish": {
+   "status": "OK",
+   "latency_ms": 3578,
+   "data": {
+    "symptoms": [
+     {
+      "name": "chest pain",
+      "onset": "Less than an hour"
+     },
+     {
+      "name": "breathlessness",
+      "onset": "Less than an hour"
+     },
+     {
+      "name": "sweating",
+      "onset": "Less than an hour"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CARDIAC_EMERGENCY",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long has the chest pain been present?",
+     "Are you currently able to speak or do you feel confused?",
+     "Have you had similar symptoms before?"
+    ],
+    "summary_en": "Patient experiencing severe chest pain, breathlessness, and sweating for less than an hour.",
+    "language_detected": null
+   }
+  },
+  "cardiac-ur": {
+   "status": "OK",
+   "latency_ms": 3170,
+   "data": {
+    "symptoms": [
+     {
+      "name": "chest pain",
+      "onset": "Less than an hour ago"
+     },
+     {
+      "name": "sweating",
+      "onset": "Less than an hour ago"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CARDIAC_EMERGENCY",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long has the chest pain been present?",
+     "Is there any history of heart problems in your family?",
+     "Has he taken any medications for this condition?"
+    ],
+    "summary_en": "My father is experiencing severe chest pain and sweating.",
+    "language_detected": null
+   }
+  },
+  "stroke-en": {
+   "status": "OK",
+   "latency_ms": 2893,
+   "data": {
+    "symptoms": [
+     {
+      "name": "seizure",
+      "onset": "30 minutes ago"
+     },
+     {
+      "name": "speech difficulty",
+      "onset": "30 minutes ago"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "STROKE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "Is the patient currently conscious?",
+     "Has the seizure stopped yet?",
+     "Are there any other symptoms like weakness or numbness?"
+    ],
+    "summary_en": "Mother experiencing seizure and speech difficulties for less than an hour.",
+    "language_detected": null
+   }
+  },
+  "stroke-hinglish": {
+   "status": "OK",
+   "latency_ms": 2762,
+   "data": {
+    "symptoms": [
+     {
+      "name": "voice loss",
+      "body_site": "lungs"
+     },
+     {
+      "name": "weakness",
+      "body_site": "limbs"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "Is the patient conscious?",
+     "How long has this been going on?",
+     "Does the patient have any other symptoms?"
+    ],
+    "summary_en": "Patient reports voice loss and weakness, likely due to trauma.",
+    "language_detected": null
+   }
+  },
+  "trauma-en": {
+   "status": "OK",
+   "latency_ms": 2905,
+   "data": {
+    "symptoms": [
+     {
+      "name": "head injury",
+      "body_site": "head"
+     },
+     {
+      "name": "bleeding",
+      "body_site": "leg"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How severe is the bleeding?",
+     "Is the patient conscious?",
+     "What was the nature of the collision?"
+    ],
+    "summary_en": "Patient has a head injury and is bleeding from the leg following a road accident.",
+    "language_detected": null
+   }
+  },
+  "trauma-hinglish": {
+   "status": "OK",
+   "latency_ms": 2962,
+   "data": {
+    "symptoms": [
+     {
+      "name": "bruise",
+      "onset": "Less than an hour"
+     },
+     {
+      "name": "vomiting",
+      "onset": "Less than an hour"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How severe is the bruise?",
+     "Are you able to swallow saliva normally?",
+     "Have you had any other symptoms since the accident?"
+    ],
+    "summary_en": "Patient has a bruise and is vomiting after a bike accident.",
+    "language_detected": null
+   }
+  },
+  "obstetric-en": {
+   "status": "OK",
+   "latency_ms": 3051,
+   "data": {
+    "symptoms": [
+     {
+      "name": "severe stomach pain",
+      "onset": "less than an hour"
+     },
+     {
+      "name": "heavy bleeding during pregnancy",
+      "onset": "less than an hour"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "OBSTETRIC_EMERGENCY",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How long has the bleeding been like this?",
+     "Is there any vaginal discharge with the bleeding?",
+     "Are you feeling dizzy or lightheaded?"
+    ],
+    "summary_en": "Pregnant woman experiencing severe stomach pain and heavy bleeding.",
+    "language_detected": null
+   }
+  },
+  "labour-hinglish": {
+   "status": "OK",
+   "latency_ms": 2897,
+   "data": {
+    "symptoms": [
+     {
+      "name": "labour pain",
+      "onset": "Less than an hour"
+     },
+     {
+      "name": "water broke",
+      "onset": "Less than an hour"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "OBSTETRIC_EMERGENCY",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "Is this your first pregnancy?",
+     "How long have you been in labour?",
+     "Are you currently able to walk or move around?"
+    ],
+    "summary_en": "Patient is experiencing labour pain and water has broken.",
+    "language_detected": null
+   }
+  },
+  "seizure-en": {
+   "status": "OK",
+   "latency_ms": 2909,
+   "data": {
+    "symptoms": [
+     {
+      "name": "seizure",
+      "body_site": "whole body"
+     },
+     {
+      "name": "unresponsive",
+      "body_site": "whole person"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CRITICAL_CARE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "Is the child breathing normally?",
+     "How long has this been going on?",
+     "Does the child have any known medical conditions?"
+    ],
+    "summary_en": "4-year-old child is having a seizure and appears unresponsive.",
+    "language_detected": null
+   }
+  },
+  "unconscious-en": {
+   "status": "OK",
+   "latency_ms": 2675,
+   "data": {
+    "symptoms": [
+     {
+      "name": "behosh",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CRITICAL_CARE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "Is the patient breathing normally?",
+     "Has the patient eaten anything today?",
+     "Are there any other symptoms besides being unresponsive?"
+    ],
+    "summary_en": "Patient is unresponsive and drowsy since morning, with a history of diabetes.",
+    "language_detected": null
+   }
+  },
+  "poison-en": {
+   "status": "OK",
+   "latency_ms": 2302,
+   "data": {
+    "symptoms": [
+     {
+      "name": "dust",
+      "onset": "Less than an hour ago"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How many tablets did the child ingest?",
+     "Is the child still conscious?",
+     "Has the child vomited?"
+    ],
+    "summary_en": "Child ingested tablets from a grandfather's medicine box about half an hour ago.",
+    "language_detected": null
+   }
+  },
+  "snakebite-en": {
+   "status": "OK",
+   "latency_ms": 2259,
+   "data": {
+    "symptoms": [
+     {
+      "name": "swelling",
+      "body_site": "foot"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "POISONING",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "Is there any difficulty breathing?",
+     "Are they conscious and alert?",
+     "Have they had any vomiting?"
+    ],
+    "summary_en": "Patient reports a snake bite with swelling on the foot, rated as severe.",
+    "language_detected": null
+   }
+  },
+  "burns-en": {
+   "status": "OK",
+   "latency_ms": 2293,
+   "data": {
+    "symptoms": [
+     {
+      "name": "burn",
+      "body_site": "chest and both arms"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "BURNS",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How did the burn occur?",
+     "Is there any blistering or peeling skin?",
+     "Does your son have difficulty breathing?"
+    ],
+    "summary_en": "7-year-old child with severe burns on chest and arms, likely from boiling water.",
+    "language_detected": null
+   }
+  },
+  "newborn-en": {
+   "status": "OK",
+   "latency_ms": 2883,
+   "data": {
+    "symptoms": [
+     {
+      "name": "fever",
+      "onset": "since yesterday"
+     },
+     {
+      "name": "cold",
+      "onset": "since yesterday"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "Is the baby having difficulty breathing?",
+     "How long has the baby been unresponsive or pale?",
+     "Has the baby vomited or had diarrhea?"
+    ],
+    "summary_en": "Newborn is not feeding and feels very cold with fever and cold symptoms.",
+    "language_detected": null
+   }
+  },
+  "breathing-hinglish": {
+   "status": "OK",
+   "latency_ms": 2378,
+   "data": {
+    "symptoms": [
+     {
+      "name": "breathlessness",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CARDIAC_EMERGENCY",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long have you been feeling this way?",
+     "Are there any other symptoms accompanying the breathlessness?",
+     "Have you used your inhalers today?"
+    ],
+    "summary_en": "Patient experiencing severe breathlessness and has a history of COPD.",
+    "language_detected": null
+   }
+  },
+  "unconscious-hi": {
+   "status": "OK",
+   "latency_ms": 2284,
+   "data": {
+    "symptoms": [
+     {
+      "name": "unconsciousness",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CRITICAL_CARE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long has she been feeling unwell?",
+     "Is there any history of similar episodes?",
+     "Does she have any pre-existing health conditions?"
+    ],
+    "summary_en": "Mother has a high fever and is becoming unconscious.",
+    "language_detected": null
+   }
+  },
+  "fracture-en": {
+   "status": "OK",
+   "latency_ms": 2662,
+   "data": {
+    "symptoms": [
+     {
+      "name": "swelling",
+      "onset": "today"
+     },
+     {
+      "name": "pain",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How long has the pain been present?",
+     "Is there any bruising around the wrist?",
+     "Can you move your fingers at all?"
+    ],
+    "summary_en": "Patient reports a swollen and painful wrist with limited mobility, likely due to trauma.",
+    "language_detected": null
+   }
+  },
+  "fracture-hinglish": {
+   "status": "OK",
+   "latency_ms": 2257,
+   "data": {
+    "symptoms": [
+     {
+      "name": "injury",
+      "body_site": "hand"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How is the pain in your hand?",
+     "Are you able to move your fingers?",
+     "Have you lost any feeling in your hand?"
+    ],
+    "summary_en": "Patient injured, hand broken for today.",
+    "language_detected": null
+   }
+  },
+  "hip-en": {
+   "status": "OK",
+   "latency_ms": 2920,
+   "data": {
+    "symptoms": [
+     {
+      "name": "pain in the hip",
+      "onset": "Today"
+     },
+     {
+      "name": "cannot stand",
+      "onset": "Today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "MAJOR_TRAUMA",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How long has she been in this position?",
+     "Is the pain severe or does it improve when she tries to move?",
+     "Has she experienced any other symptoms like weakness or numbness?"
+    ],
+    "summary_en": "Elderly female with hip pain and inability to stand, history of osteoporosis.",
+    "language_detected": null
+   }
+  },
+  "dialysis-en": {
+   "status": "OK",
+   "latency_ms": 2653,
+   "data": {
+    "symptoms": [
+     {
+      "name": "weakness",
+      "onset": "2-3 days"
+     },
+     {
+      "name": "swelling in legs",
+      "onset": "2-3 days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How long have you been feeling weak?",
+     "Have you noticed any changes in your leg swelling?"
+    ],
+    "summary_en": "56-year-old patient with chronic kidney disease and recent swelling and weakness in legs.",
+    "language_detected": null
+   }
+  },
+  "icu-en": {
+   "status": "OK",
+   "latency_ms": 2847,
+   "data": {
+    "symptoms": [
+     {
+      "name": "oxygen requirement",
+      "onset": "today"
+     },
+     {
+      "name": "hypoxemia (low oxygen saturation)",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CRITICAL_CARE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "How is the patient's breathing now?",
+     "Is there any improvement in the oxygen saturation levels?",
+     "Has the patient experienced any shortness of breath?"
+    ],
+    "summary_en": "Patient on home oxygen with declining oxygen saturation to 86% and doctor suggests ICU.",
+    "language_detected": null
+   }
+  },
+  "fever-platelets-en": {
+   "status": "OK",
+   "latency_ms": 2798,
+   "data": {
+    "symptoms": [
+     {
+      "name": "high fever",
+      "onset": "for 4 days"
+     },
+     {
+      "name": "vomiting",
+      "onset": "for 4 days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How is the patient's temperature now?",
+     "Is there any improvement or worsening of symptoms?",
+     "Has the patient vomited more today?"
+    ],
+    "summary_en": "Patient reports high fever and vomiting for 4 days with low platelets in test.",
+    "language_detected": null
+   }
+  },
+  "child-fever-hinglish": {
+   "status": "OK",
+   "latency_ms": 2516,
+   "data": {
+    "symptoms": [
+     {
+      "name": "fever",
+      "onset": "for two to three days"
+     },
+     {
+      "name": "cough"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How is the patient's appetite?",
+     "Is there any difficulty breathing?",
+     "Has the patient been vomiting?"
+    ],
+    "summary_en": "Patient has had a high fever and cough for 2-3 days.",
+    "language_detected": null
+   }
+  },
+  "abdomen-en": {
+   "status": "OK",
+   "latency_ms": 2591,
+   "data": {
+    "symptoms": [
+     {
+      "name": "stomach pain",
+      "body_site": "lower right side of the stomach"
+     },
+     {
+      "name": "vomiting"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "NEWBORN_CARE",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How long has the pain been present?",
+     "Is there any blood in your vomit or stool?",
+     "Have you had similar symptoms before?"
+    ],
+    "summary_en": "Patient reports severe lower right abdominal pain and vomiting since last night.",
+    "language_detected": null
+   }
+  },
+  "sugar-en": {
+   "status": "OK",
+   "latency_ms": 2636,
+   "data": {
+    "symptoms": [
+     {
+      "name": "dizziness",
+      "onset": "today"
+     },
+     {
+      "name": "dehydration",
+      "onset": "today"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "URGENT",
+    "follow_up_questions": [
+     "How long have you been feeling dizzy?",
+     "Are you experiencing any other symptoms besides dizziness and thirst?"
+    ],
+    "summary_en": "Patient has dizziness and dehydration, likely related to diabetes.",
+    "language_detected": null
+   }
+  },
+  "dogbite-en": {
+   "status": "OK",
+   "latency_ms": 2340,
+   "data": {
+    "symptoms": [
+     {
+      "name": "wound",
+      "body_site": "leg"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "NEWBORN_CARE",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you had any fever or chhoti dori?",
+     "Is there any swelling around the wound?",
+     "Are you able to move your leg normally?"
+    ],
+    "summary_en": "Patient has a deep wound on the leg from a dog bite.",
+    "language_detected": null
+   }
+  },
+  "fever-en": {
+   "status": "OK",
+   "latency_ms": 2737,
+   "data": {
+    "symptoms": [
+     {
+      "name": "fever",
+      "onset": "for two days"
+     },
+     {
+      "name": "cough",
+      "onset": "for two days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you had any other symptoms besides fever and cough?",
+     "Are your symptoms getting better or worse?",
+     "Do you have a history of similar illnesses?"
+    ],
+    "summary_en": "Patient reports mild fever and cough for the past 2-3 days.",
+    "language_detected": null
+   }
+  },
+  "fever-hinglish": {
+   "status": "OK",
+   "latency_ms": 2597,
+   "data": {
+    "symptoms": [
+     {
+      "name": "fever",
+      "onset": "for two days"
+     },
+     {
+      "name": "cough",
+      "onset": "for two days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How is your overall condition today?",
+     "Have you experienced any other symptoms besides fever and cough?"
+    ],
+    "summary_en": "Patient reports fever and cough for the past 2-3 days.",
+    "language_detected": null
+   }
+  },
+  "pregnancy-en": {
+   "status": "OK",
+   "latency_ms": 2732,
+   "data": {
+    "symptoms": [
+     {
+      "name": "pregnancy",
+      "body_site": "uterus"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "PREGNANCY_CARE",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you had any vaginal bleeding?",
+     "Are you experiencing any abdominal pain?",
+     "Do you have any other symptoms such as dizziness or nausea?"
+    ],
+    "summary_en": "Patient is a pregnant woman for five months with a mild pregnancy-related issue requiring an ultrasound.",
+    "language_detected": null
+   }
+  },
+  "knee-en": {
+   "status": "OK",
+   "latency_ms": 2568,
+   "data": {
+    "symptoms": [
+     {
+      "name": "knee pain",
+      "onset": "for a few weeks"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How does the knee pain affect your daily activities?",
+     "Have you noticed any swelling or redness around the knee?"
+    ],
+    "summary_en": "Patient reports knee pain for more than a week, with worsening when climbing stairs.",
+    "language_detected": null
+   }
+  },
+  "child-rash-en": {
+   "status": "OK",
+   "latency_ms": 2866,
+   "data": {
+    "symptoms": [
+     {
+      "name": "rash",
+      "onset": "since yesterday"
+     },
+     {
+      "name": "fever",
+      "onset": "since yesterday"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Is the rash itchy?",
+     "How is the child's appetite today?",
+     "Does the child have any other symptoms like runny nose or cough?"
+    ],
+    "summary_en": "6-year-old child has a rash and mild fever since yesterday.",
+    "language_detected": null
+   }
+  },
+  "skin-en": {
+   "status": "OK",
+   "latency_ms": 2600,
+   "data": {
+    "symptoms": [
+     {
+      "name": "itching",
+      "body_site": "arms"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you used any antihistamines or creams?",
+     "Are there any other symptoms like swelling or rash?",
+     "Is the itchiness affecting your daily activities?"
+    ],
+    "summary_en": "Patient reports itching and skin allergy on both arms for 4-7 days.",
+    "language_detected": null
+   }
+  },
+  "acidity-hinglish": {
+   "status": "OK",
+   "latency_ms": 2944,
+   "data": {
+    "symptoms": [
+     {
+      "name": "pet mein dard",
+      "body_site": "abdomen/pet"
+     },
+     {
+      "name": "acidic sensation",
+      "body_site": "stomach"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How severe is the abdominal pain?",
+     "Does the stomach acidity interfere with your daily activities?"
+    ],
+    "summary_en": "Patient reports abdominal pain and stomach acidity for more than a week.",
+    "language_detected": null
+   }
+  },
+  "bp-en": {
+   "status": "OK",
+   "latency_ms": 2550,
+   "data": {
+    "symptoms": [
+     {
+      "name": "high blood pressure",
+      "onset": "recently"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "CRITICAL_CARE",
+    "urgency": "EMERGENCY",
+    "follow_up_questions": [
+     "Have you experienced any chest pain or shortness of breath?",
+     "Are you feeling dizzy or lightheaded?",
+     "Do you have any other symptoms like sweating or nausea?"
+    ],
+    "summary_en": "Patient has a history of hypertension and recent high blood pressure reading.",
+    "language_detected": null
+   }
+  },
+  "ear-en": {
+   "status": "OK",
+   "latency_ms": 2799,
+   "data": {
+    "symptoms": [
+     {
+      "name": "ear pain",
+      "onset": "for three days"
+     },
+     {
+      "name": "blocked ear",
+      "onset": "for three days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you taken any medicine for these symptoms?",
+     "Are there any other symptoms like fever or dizziness?",
+     "Is the hearing affected in either ear?"
+    ],
+    "summary_en": "Patient reports ear pain and blocked ear for 3 days.",
+    "language_detected": null
+   }
+  },
+  "eye-en": {
+   "status": "OK",
+   "latency_ms": 2227,
+   "data": {
+    "symptoms": [
+     {
+      "name": "red eyes",
+      "onset": "since two days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How do you feel today?",
+     "Have you noticed any other symptoms besides the red eyes?"
+    ],
+    "summary_en": "Patient reports red eyes and watering since two days.",
+    "language_detected": null
+   }
+  },
+  "back-en": {
+   "status": "OK",
+   "latency_ms": 2149,
+   "data": {
+    "symptoms": [
+     {
+      "name": "back pain"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "Have you had any other symptoms besides back pain?",
+     "Is the pain affecting your daily activities?",
+     "Did you use any medications for the pain?"
+    ],
+    "summary_en": "Patient reports back pain after lifting a heavy load for 2-3 days.",
+    "language_detected": null
+   }
+  },
+  "tired-en": {
+   "status": "OK",
+   "latency_ms": 2521,
+   "data": {
+    "symptoms": [
+     {
+      "name": "headache",
+      "onset": "since yesterday"
+     },
+     {
+      "name": "weakness",
+      "onset": "since yesterday"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How do you feel today?",
+     "Have you experienced any other symptoms besides headache and weakness?"
+    ],
+    "summary_en": "Patient reports headache and weakness for a week, with moderate severity.",
+    "language_detected": null
+   }
+  },
+  "cough-ur": {
+   "status": "OK",
+   "latency_ms": 2782,
+   "data": {
+    "symptoms": [
+     {
+      "name": "cough",
+      "onset": "4-7 days"
+     },
+     {
+      "name": "fever",
+      "onset": "4-7 days"
+     }
+    ],
+    "duration_text": null,
+    "severity_text": null,
+    "urgency_indicators": [],
+    "need_code": "GENERAL_CONSULTATION",
+    "urgency": "ROUTINE",
+    "follow_up_questions": [
+     "How is your overall condition today?",
+     "Have you experienced any other symptoms besides cough and fever?",
+     "Are there any changes in your breathing or energy levels?"
+    ],
+    "summary_en": "Patient reports a week-long cough and fever.",
+    "language_detected": null
+   }
+  }
+ }
+}

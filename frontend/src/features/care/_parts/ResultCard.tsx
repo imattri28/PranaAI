@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ChevronRight, Clock, HelpCircle, MapPin, Navigation, PhoneCall, Phone, Stethoscope } from 'lucide-react';
 import type { MatchResult } from '@/lib/types';
-import { Badge, Card, DemoBadge, Freshness, StatusChip } from '@/components/ui';
+import { Badge, Card, Freshness, StatusChip } from '@/components/ui';
 import { btn } from '@/features/public/_parts/content';
 import { displayPhone, typeLabel } from '@/features/public/_parts/labels';
 import { formatMinutes } from '@/components/map/basemap';
@@ -44,7 +44,6 @@ export function ResultCard({ r, rank, requestHref, onShowRoute, emergency }: {
               <h2 id={`res-${h.id}`} className="text-base font-semibold text-[var(--text-main)]">
                 <Link to={`/care/hospitals/${h.id}`} className="hover:text-[var(--primary)] hover:underline">{h.name}</Link>
               </h2>
-              <DemoBadge show={h.is_synthetic} />
             </div>
             <p className="mt-0.5 text-xs text-[var(--text-faint)]">{typeLabel(h.hospital_type)} · {h.city}, {h.district.name}{h.is_24x7 ? ' · Open 24×7' : ''}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--text-muted)]">

@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     bed_hold_minutes: int = Field(60, alias="BED_HOLD_MINUTES")
     default_freshness_minutes: int = Field(60, alias="DEFAULT_FRESHNESS_MINUTES")
     referral_expiry_minutes: int = Field(120, alias="REFERRAL_EXPIRY_MINUTES")
+    # --- synthetic network simulator (development only; ignored in staging/production) ---
+    demo_simulation_enabled: bool = Field(False, alias="DEMO_SIMULATION_ENABLED")
+    demo_simulation_requests_per_hour: float = Field(6.0, alias="DEMO_SIMULATION_REQUESTS_PER_HOUR")
     discovery_max_radius_km: float = 300.0
     csv_max_bytes: int = 2 * 1024 * 1024
     csv_max_rows: int = 5000

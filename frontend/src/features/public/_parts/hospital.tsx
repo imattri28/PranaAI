@@ -5,7 +5,7 @@ import { get } from '@/lib/api';
 import { useCatalogue } from '@/lib/hooks';
 import { humanize, time, timeAgo } from '@/lib/format';
 import type { DoctorRow, Hospital, HospitalService, ResourceState } from '@/lib/types';
-import { Badge, Card, CardHeader, DemoBadge, EmptyState, ErrorState, Freshness, Spinner, StatusChip } from '@/components/ui';
+import { Badge, Card, CardHeader, EmptyState, ErrorState, Freshness, Spinner, StatusChip } from '@/components/ui';
 import { btn } from './content';
 import { displayPhone, ownershipLabel, typeLabel } from './labels';
 
@@ -63,7 +63,6 @@ export function HospitalHeader({ hospital, actions }: { hospital: Hospital; acti
         <Badge>{ownershipLabel(hospital.ownership)}</Badge>
         {hospital.is_24x7 && <Badge tone="info" icon={<Clock3 className="size-3.5" aria-hidden />}>Open 24×7</Badge>}
         {hospital.verification_status === 'VERIFIED' && <Badge tone="success" icon={<CheckCircle2 className="size-3.5" aria-hidden />}>Verified facility</Badge>}
-        <DemoBadge show={hospital.is_synthetic} />
       </div>
       <h1 className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text-main)]">{hospital.name}</h1>
       <p className="mt-1.5 flex items-start gap-1.5 text-sm text-[var(--text-muted)]">

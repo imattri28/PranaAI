@@ -4,6 +4,7 @@ Jobs (single process; safe to run several replicas because every job uses row lo
 * every 0.5 s  — publish committed outbox events to Redis pub/sub
 * every 60 s   — expire overdue referrals; raise stale-resource alerts once per report
 * every 15 min — hourly capacity snapshot for trends (idempotent per hour bucket)
+* every 30 s    — development only, DEMO_SIMULATION_ENABLED: keep the synthetic network live (prana.demo.simulate)
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .resources.models import OutboxEvent, ResourceInventory
 
 log = logging.getLogger("prana.worker")
 _running = True
+_SIM_STATE: dict = {}
 HEARTBEAT = Path(os.environ.get("PRANA_WORKER_HEARTBEAT", "/tmp/prana-worker-heartbeat"))  # noqa: S108
 
 
@@ -72,6 +74,19 @@ def run_periodic(last: dict[str, float]) -> None:
         if now - last.get("snapshot", 0) >= 900:
             log.info("snapshot", extra={"rows": take_snapshot(db)})
             last["snapshot"] = now
+    s = get_settings()
+    if s.demo_simulation_enabled and not s.is_production_like and now - last.get("simulate", 0) >= 30:
+        last["simulate"] = now
+        from .demo import simulate
+
+        with session_factory()() as db:
+            try:
+                out = simulate.tick(db, _SIM_STATE)
+                if any(out.values()):
+                    log.info("demo_simulation", extra={"sim": out})
+            except Exception:
+                db.rollback()
+                log.exception("demo_simulation_failed")
 
 
 def main() -> None:

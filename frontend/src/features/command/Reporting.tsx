@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Alert, Button, Card, CardHeader, DemoBadge, EmptyState, ErrorState, PageHeader, Table, Tabs } from '@/components/ui';
+import { Alert, Button, Card, CardHeader, EmptyState, ErrorState, PageHeader, Table, Tabs } from '@/components/ui';
 import { useDocumentTitle } from '@/lib/hooks';
 import { useAllowedDistrictOverviews, useAnalyticsLive } from './_parts/data';
 import { SortHeader, useSort } from './_parts/sort';
@@ -92,7 +92,7 @@ export default function Reporting() {
                       <tbody>
                         {sorted.map((r) => (
                           <tr key={r.hospital_id}>
-                            <td><div className="flex flex-wrap items-center gap-1.5 font-medium">{r.name}<DemoBadge show={r.is_synthetic} /></div><div className="text-xs text-[var(--text-faint)]">{r.code}</div></td>
+                            <td><div className="flex flex-wrap items-center gap-1.5 font-medium">{r.name}</div><div className="text-xs text-[var(--text-faint)]">{r.code}</div></td>
                             <td><DistrictLink id={r.district_id}>{r.district_name}</DistrictLink></td>
                             <td className={`whitespace-nowrap ${r.last_report_minutes_ago === null ? 'text-[var(--critical-ink)]' : ''}`}>{formatAge(r.last_report_minutes_ago)}</td>
                             <td className="text-right tabular-nums">{r.resources_fresh}</td>

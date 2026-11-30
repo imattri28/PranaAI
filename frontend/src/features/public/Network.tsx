@@ -5,7 +5,7 @@ import { Building2, ChevronLeft, ChevronRight, Clock3, MapPin, Search } from 'lu
 import { get, qs } from '@/lib/api';
 import { useCatalogue, useDocumentTitle } from '@/lib/hooks';
 import type { Hospital, Page } from '@/lib/types';
-import { Badge, Button, Card, DemoBadge, EmptyState, ErrorState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, PageHeader, Select, Spinner } from '@/components/ui';
 import { btn } from './_parts/content';
 import { HOSPITAL_TYPES, typeLabel } from './_parts/labels';
 
@@ -113,7 +113,6 @@ function HospitalTile({ h }: { h: Hospital }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="primary">{typeLabel(h.hospital_type)}</Badge>
           {h.is_24x7 && <Badge tone="info" icon={<Clock3 className="size-3.5" aria-hidden />}>24×7</Badge>}
-          <DemoBadge show={h.is_synthetic} />
         </div>
         <h2 className="mt-3 font-semibold text-[var(--text-main)]">
           <Link to={`/hospitals/${h.id}`} className="hover:text-[var(--primary)] hover:underline">{h.name}</Link>
