@@ -198,6 +198,19 @@ export interface Assessment {
     need: { code: string; label: string; specialty: string | null; services: string[]; resources: string[] } | null;
   };
   disclaimer: string;
+  /** Short pre-written reply in the patient's language (never model text); can be read aloud. */
+  reply?: AssessmentReply;
+}
+
+export type ReplyLanguage = 'en' | 'hi' | 'ur' | 'pa';
+
+export interface AssessmentReply {
+  language: ReplyLanguage;
+  text: string;
+  source: 'template';
+  template_version: string;
+  /** Non-English templates are drafts until a native-speaking clinician reviews them. */
+  translation_status: 'SOURCE' | 'PENDING_NATIVE_REVIEW';
 }
 
 export interface MatchResult {

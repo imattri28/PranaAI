@@ -74,9 +74,10 @@ RED_FLAGS: tuple[RedFlag, ...] = (
     RedFlag("STROKE_SIGNS", "STROKE", "Face drooping, arm weakness or slurred speech can be a stroke.",
             (r"face\s*(droop|drooping|tedha)", r"(arm|leg|side)\s*(weak|numb|paralys)", r"slurred\s*speech",
              r"can'?t\s*speak", r"stroke", r"lakwa", r"लकवा", r"muh\s*tedha")),
+    # सा[ंँ]स: both spellings of साँस/सांस (with chandrabindu or anusvara) are common.
     RedFlag("BREATHING", "BREATHING_DIFFICULTY", "Severe difficulty breathing needs emergency care.",
             (r"(can'?t|cannot|unable to|difficulty|trouble)\s*breath", r"short(ness)?\s*of\s*breath",
-             r"saans\s*(nahi|lene\s*me|phool)", r"सांस", r"choking", r"gasping", r"lips?\s*(blue|turning blue)")),
+             r"saans\s*(nahi|lene\s*me|phool)", r"सा[ंँ]स", r"choking", r"gasping", r"lips?\s*(blue|turning blue)")),
     RedFlag("UNCONSCIOUS", "EMERGENCY_CARE", "Unconsciousness or unresponsiveness is an emergency.",
             (r"unconscious", r"not\s*(waking|responding|responsive)", r"fainted", r"collapsed", r"behosh",
              r"बेहोश")),

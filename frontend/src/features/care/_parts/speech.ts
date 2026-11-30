@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, get } from '@/lib/api';
 
-/** Speech input languages. `whisper` is the code sent to the local Whisper service. */
+/**
+ * Speech input languages. `whisper` is the code sent to the local Whisper service. Punjabi is not offered for speech:
+ * Whisper "small" wrote it in Devanagari or Latin gibberish in tests, and its English translation (which the safety
+ * rules read) was unreliable. Typed Punjabi (Gurmukhi) is supported and gets a Punjabi reply.
+ */
 export const SPEECH_LANGUAGES = [
   { code: 'en-IN', whisper: 'en', label: 'English' },
   { code: 'hi-IN', whisper: 'hi', label: 'हिन्दी Hindi' },
@@ -10,7 +14,24 @@ export const SPEECH_LANGUAGES = [
 ] as const;
 export type SpeechLanguage = (typeof SPEECH_LANGUAGES)[number]['code'];
 
-export interface SpeechResult { text: string; textEn: string | null; engine: 'server' | 'browser' }
+/** `language` is what the speech service detected (Whisper), or the chosen language for the browser engine. */
+export interface SpeechResult { text: string; textEn: string | null; engine: 'server' | 'browser'; language: string }
+
+export interface SpeechStatus {
+  available: boolean;
+  reason: string | null;
+  device?: string | null;
+  /** Spoken replies: per-language voice state on the server ("ready", "loading", "not_loaded", "error"). */
+  tts?: { available: boolean; engine: string | null; languages: Record<string, string> };
+}
+
+/** Server speech status, shared by voice input and spoken replies (one request, cached for a minute). */
+export function useSpeechStatus() {
+  return useQuery({
+    queryKey: ['speech', 'status'], staleTime: 60_000, retry: false,
+    queryFn: () => get<SpeechStatus>('/speech/status', { auth: false }),
+  });
+}
 
 const MAX_SECONDS = 60;
 
@@ -52,10 +73,7 @@ function pickMime(): string {
  * speech recognition, where available.
  */
 export function useSpeechInput(onResult: (r: SpeechResult) => void) {
-  const status = useQuery({
-    queryKey: ['speech', 'status'], staleTime: 60_000, retry: false,
-    queryFn: () => get<{ available: boolean; reason: string | null }>('/speech/status', { auth: false }),
-  });
+  const status = useSpeechStatus();
   const canRecord = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
   const serverReady = !!status.data?.available && canRecord;
   const Browser = recognitionCtor();
@@ -121,11 +139,11 @@ export function useSpeechInput(onResult: (r: SpeechResult) => void) {
       setPhase('transcribing');
       try {
         const whisper = SPEECH_LANGUAGES.find((l) => l.code === lang)?.whisper;
-        const res = await api<{ text: string; text_en: string | null }>(`/speech/transcribe${whisper ? `?language=${whisper}` : ''}`, {
+        const res = await api<{ text: string; text_en: string | null; language: string | null }>(`/speech/transcribe${whisper ? `?language=${whisper}` : ''}`, {
           method: 'POST', raw: blob, headers: { 'Content-Type': type }, timeoutMs: 90_000,
         });
         if (!res.text.trim()) setError('We could not make out any words. Try again, or type instead.');
-        else cb.current({ text: res.text.trim(), textEn: res.text_en?.trim() || null, engine: 'server' });
+        else cb.current({ text: res.text.trim(), textEn: res.text_en?.trim() || null, engine: 'server', language: res.language || whisper || lang });
       } catch (e) {
         setError(e instanceof ApiError ? e.message : 'Speech recognition failed. Please type instead.');
       } finally {
@@ -148,7 +166,7 @@ export function useSpeechInput(onResult: (r: SpeechResult) => void) {
         if (res.isFinal) final += res[0].transcript; else partial += res[0].transcript;
       }
       setInterim(partial);
-      if (final.trim()) cb.current({ text: final.trim(), textEn: null, engine: 'browser' });
+      if (final.trim()) cb.current({ text: final.trim(), textEn: null, engine: 'browser', language: lang });
     };
     r.onerror = (e) => { setError(BROWSER_ERRORS[e.error] ?? 'Speech input stopped. You can type instead.'); setPhase('idle'); };
     r.onend = () => { setPhase('idle'); setInterim(''); };

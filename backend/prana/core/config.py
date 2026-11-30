@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     speech_url: str | None = Field(None, alias="SPEECH_URL")
     speech_timeout_seconds: float = Field(60.0, alias="SPEECH_TIMEOUT_SECONDS")
 
+    # --- Spoken replies: POST /speech/tts proxies to the same `speech` service (docs/ACCESS_AND_INTAKE.md §7.1) ---
+    tts_timeout_seconds: float = Field(30.0, alias="TTS_TIMEOUT_SECONDS")
+    tts_max_chars: int = Field(600, alias="TTS_MAX_CHARS", ge=50, le=2000)  # replies are 2-4 short sentences
+
     # --- Patient sign-in with Google (OAuth 2.0 / OpenID Connect). Empty = the button is hidden. ---
     google_oauth_client_id: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_ID")
     google_oauth_client_secret: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_SECRET")

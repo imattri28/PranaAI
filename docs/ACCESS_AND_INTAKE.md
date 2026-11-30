@@ -131,11 +131,13 @@ Find Care is the only patient entry point. The top of the page switches between 
    the saved profile (name, year of birth, gender), editable in place and saved to the profile.
 3. **ABHA** — shown with its real status from `GET /patients/me/abha` (see §5). The legacy mock
    `/api/abha/{id}` is never used here.
-4. **Symptoms** — typed, or spoken (§7) in English, Hindi or Urdu, with quick-pick chips, duration, severity
-   (1–10) and optional history, medicines and allergies. The clinical red-flag rules run **on every keystroke in the
-   browser** (and on the English translation of spoken Hindi/Urdu), so emergency guidance never waits for a server.
+4. **Symptoms** — typed (English, Hindi, Urdu, Punjabi, Hinglish), or spoken (§7) in English, Hindi or Urdu, with
+   quick-pick chips, duration, severity (1–10) and optional history, medicines and allergies. The clinical red-flag
+   rules run **on every keystroke in the browser** (and on the English translation of spoken Hindi/Urdu), so
+   emergency guidance never waits for a server.
 5. **Location** — current location (after an explanation) or district.
-6. Submit → `POST /triage/assessments` stores the intake → results with map and road routes (§6).
+6. Submit → `POST /triage/assessments` stores the intake → results with map and road routes (§6), and a short
+   pre-written reply in the patient's language, read aloud after a spoken intake (§7.1).
 
 **Emergency mode** puts the call buttons first, asks for location immediately, makes the description optional,
 searches 150 km for emergency care, and on the results shows the nearest hospitals *by road* first, with a callout
@@ -228,21 +230,101 @@ separately. Data © OpenStreetMap contributors, ODbL — keep the attribution. R
 ## 7. Speech input
 
 Recording uses the browser's `MediaRecorder` (Chrome, Edge, Firefox, Safari) and is transcribed by the bundled
-`speech` service (faster-whisper `small`, int8 on CPU; ~2 s for a 7 s clip). For Hindi and Urdu it also returns an
+`speech` service (faster-whisper `small`: on the NVIDIA GPU, int8_float16, when `docker-compose.gpu.yml` is in use,
+otherwise int8 on CPU; it falls back to CPU by itself if the GPU is unusable). For Hindi and Urdu it also returns an
 English translation, shown to the patient and used by the safety rules (which do not cover Urdu script). Audio is
 processed in memory and never stored. If the server cannot transcribe, the browser's own speech recognition is used
 where it exists; otherwise the page says voice is unavailable. The engine choice waits for the server check, so a fast
 tap no longer falls back to the browser engine (the cause of "speech not working" in Brave/Firefox and on networks
 that block Google's speech service). The microphone needs `https` (or `localhost`).
 
+### 7.1 Spoken replies in the patient's language
+
+After a symptom check the patient gets a short reply **in the language they used**, on screen and read aloud
+(`assessment.reply`, `POST /api/v1/speech/tts`). After a *spoken* intake it is read aloud once automatically on the
+results page (never again after a reload); otherwise there is a Listen / Stop button.
+
+**What is said** (`backend/prana/triage/voice_reply.py`, template version `2026.11-draft`): pre-written templates
+only, never model text, built from the decision the safety rules (and the capped model) already made: urgency, type
+of care (`rules.NEEDS`) and the first red flag (`rules.RED_FLAGS`, each message translated). Two to four short
+sentences. Every reply says it is not a diagnosis; every EMERGENCY reply says to call 112 or 108 now. When the rules
+could not read the description (no Latin letters and no trusted English translation: typed Urdu or Punjabi, and
+Devanagari, where only a few phrases are covered) a routine reply gives **no reassurance**; it says instead that the
+automatic check may miss warning signs and names the ones that mean "call 112 or 108 now".
+
+**Which language:** spoken intake uses the language the speech service detected; typed intake is decided from the
+script (Devanagari → Hindi, Perso-Arabic → Urdu, Gurmukhi → Punjabi) and a small romanised-Hindi word list
+("mujhe bukhar hai" → Hindi); anything else gets English.
+
+| Language | Speech input | Reply text | Voice | Status |
+|---|---|---|---|---|
+| English | yes | source text | on-device browser English voice first (MMS English garbles "chest pain"), else server MMS `mms-tts-eng` | supported |
+| Hindi (Devanagari) | yes | translated | server MMS `mms-tts-hin`; browser hi-IN voice as fallback | supported; translation pending review |
+| Urdu (Perso-Arabic, Nastaliq) | yes | translated, shown right-to-left | server MMS `mms-tts-urd-script_arabic`; browser ur voice as fallback | supported; translation pending review |
+| Punjabi (Gurmukhi) | **no**, typed only | translated | server MMS `mms-tts-pan` | supported for typed text; translation pending review. Speech input is not offered: Whisper `small` wrote Punjabi in Devanagari or Latin gibberish in our tests and mistranslated it, and the safety rules read that translation |
+| Kashmiri | no (not in Whisper's language list) | not written | no MMS-TTS voice exists | **planned, needs native-speaker review.** Perso-Arabic text gets the Urdu reply, Devanagari text the Hindi reply; nothing is guessed |
+| Dogri | no (not in Whisper's language list) | not written | an MMS voice exists (`mms-tts-dgo`) | **planned, needs native-speaker review.** Devanagari text gets the Hindi reply |
+| Gojri | no | not written | no MMS-TTS voice | not planned yet; Urdu or Hindi reply by script |
+
+**All non-English templates are drafts and must be reviewed by native-speaking clinicians before a real pilot.**
+The screen says so under each translated reply ("awaiting review by a native-speaking clinician"; API field
+`translation_status`). `tests/test_voice_reply.py` checks that every need and red flag has every translation in the
+right script, the 112/108 and not-a-diagnosis sentences, and the sentence count.
+
+**Voice engine and why.** Meta **MMS-TTS** (VITS, ~36 M parameters per language, 16 kHz, via `transformers` on CPU)
+inside the `speech` service. Its tokenizers read Devanagari, Urdu and Gurmukhi directly (`is_uroman` is false for all
+four models), so no romanisation step is needed. Alternatives checked on 2026-11-30: Piper has a Hindi voice but no
+Urdu or Punjabi voice; AI4Bharat Indic Parler-TTS (Apache-2.0, many Indian languages) has ~0.9 B parameters, too slow
+on this CPU, and the 6 GB GPU is shared with Ollama; Indic-Mio (0.6 B, LLM-based) targets GPUs; Kokoro-82M has no
+Urdu voice.
+
+* **Licence: the MMS-TTS weights are CC-BY-NC-4.0 (non-commercial).** Acceptable for this pilot/demo only. Before any
+  commercial use, swap the engine: implement `languages`, `status()` and `synthesize()` (see `MmsEngine` in
+  `speech/tts.py`) for another engine and select it with `TTS_ENGINE`; the API and the frontend do not change.
+  `TTS_ENGINE=none` turns the server voice off (browser voices only; with no matching browser voice the button is
+  hidden).
+* Numbers are read digit by digit in words ("112" → "एक एक दो"), because the models were trained on text without
+  numerals. Punctuation becomes pauses (each clause is synthesised separately).
+* Audio is cached per clause in memory (clauses such as "call 112 or 108" and "this is not a diagnosis" repeat in
+  every reply), so usually only the first sentence of a new reply is synthesised. Nothing is written to disk.
+* The models (4 × ~139 MB) download once into the `prana-whisper` volume, next to Whisper, and load in ~1.5 s per
+  language on later starts. Per-language state: `GET /api/v1/speech/status` → `tts.languages`.
+
+**Measured (2026-11-30, RTX 3050 laptop, Docker Desktop on WSL2):**
+
+| | Result |
+|---|---|
+| TTS, new reply, nothing cached | 4.8–5.5 s for 13–18 s of audio (en/hi/ur/pa alike); a 37 s Hindi reply took 7.7 s |
+| TTS, reply sharing clauses with earlier ones | 2.6 s (English emergency reply, 3 of 4 clauses new) |
+| TTS, cached reply, through the API | 0.03–0.08 s |
+| Browser: tap Listen → audio playing (cached / first fetch) | ~0.3 s / ~1 s |
+| Spoken intake → results page → reply playing by itself | ~2 s after the results page opened |
+| WAV size | 16 kHz mono 16-bit, ~32 KB per second (a 13 s reply is ~400 KB) |
+| Intelligibility (MMS audio transcribed back with Whisper `small`) | Hindi, Urdu and Punjabi largely recoverable; English MMS weak on key words ("chest pain" → "caste pen"), hence the on-device English voice first. A listening check by native speakers is still needed |
+
+Settings: `TTS_ENGINE` (mms | none), `TTS_LANGUAGES` (default `en,hi,ur,pa`), `TTS_MAX_CHARS` (600),
+`TTS_TIMEOUT_SECONDS` (30). `POST /speech/tts` is limited to 120 requests per user per hour.
+
 ## 8. Local AI services
 
 | Service | Model | Size | Where |
 |---|---|---|---|
 | `ollama` | `qwen2.5:3b` (pulled on first start) | 1.9 GB | GPU with `docker-compose.gpu.yml` (set `COMPOSE_FILE`), else CPU (~5–10× slower) |
-| `speech` | faster-whisper `small` (downloaded on first start) | ~480 MB | CPU |
+| `speech` | faster-whisper `small` (speech-to-text) | ~480 MB | GPU (int8_float16) with `docker-compose.gpu.yml`, else CPU (int8); automatic fallback |
+| `speech` | MMS-TTS en / hi / ur / pa (spoken replies) | 4 × 139 MB | CPU (see below) |
 
-Both start with `docker compose up -d`. The first request after a restart loads the model (~15 s).
+All start with `docker compose up -d`. Models are downloaded once into named volumes (`prana-ollama`,
+`prana-whisper`) and survive restarts and image rebuilds. Never use `docker compose down -v`: it deletes them.
+
+**GPU (measured 2026-11-30, RTX 3050 Laptop, 6 GB):** Ollama with qwen2.5:3b loaded uses ~2.6 GB; Whisper `small` on
+the GPU adds ~0.5 GB (total ~3.1 GB of 6 GB). Moving Whisper to the GPU also cut the speech container's RAM from
+2.3 GB to 1.4 GB. Transcription plus English translation of the same 13–31 s clips, CPU int8 → GPU int8_float16,
+average: English 3.2 → 1.0 s, Hindi 9.7 → 4.7 s, Urdu 11.8 → 2.3 s. Text-to-speech stays on CPU: a CUDA build of
+PyTorch would add ~3 GB to the image and 0.5–1 GB of VRAM for a 36 M-parameter model that, with the clause cache,
+answers in a few seconds or less. The image carries only the CUDA 12 cuBLAS library that CTranslate2 loads
+(`nvidia-cublas-cu12`; CTranslate2 4.9 does not use cuDNN). A one-second warm-up at start-up checks the GPU path; if
+it fails, the log says so and Whisper runs on CPU (`GET /api/v1/speech/status` → `device`). With VRAM to spare,
+`WHISPER_MODEL=medium` should transcribe Hindi, Urdu and Punjabi better; it has not been evaluated here.
 
 The previous standalone emergency web app (role switcher, ER staff sign-in, ER dashboard, clinic desk, ambulance
 tracker) is no longer mounted. Its backend (`/api/*`) still runs unchanged; see `LEGACY_EMERGENCY_SPEC.md`.

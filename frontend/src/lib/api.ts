@@ -110,6 +110,8 @@ export interface RequestOptions {
   auth?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Return the successful response body as a Blob (e.g. audio) instead of parsing it. Errors still parse. */
+  blob?: boolean;
 }
 
 export async function api<T = unknown>(path: string, opts: RequestOptions = {}, retry = true): Promise<T> {
@@ -138,6 +140,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}, 
     if (await refreshSession()) return api<T>(path, opts, false);
     onSessionLost?.();
   }
+  if (res.ok && opts.blob) return (await res.blob()) as T;
   const data = (await parse(res)) as any;
   if (!res.ok) {
     const e = data?.error ?? {};
