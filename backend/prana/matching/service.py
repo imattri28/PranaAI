@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import math
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -162,6 +163,10 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
 
 DIRECTORY_LIMIT = 8
 _NOT_FOR_EMERGENCY = {"CLINIC", "PRIMARY_HEALTH_CENTRE", "NURSING_HOME"}
+# Listings whose name says they treat one organ or follow a traditional system: not where to take an emergency.
+_SINGLE_SPECIALTY = re.compile(r"\b(eye|netralaya|dental|dentist|unani|ayurved\w*|homoeo\w*|homeo\w*|physio\w*)\b",
+                               re.IGNORECASE)
+_HIGHER_CENTRES = {"MEDICAL_COLLEGE", "SUPER_SPECIALTY"}
 
 
 def _directory(db: Session, q: Query, urgency: str) -> list[dict[str, Any]]:
@@ -169,14 +174,21 @@ def _directory(db: Session, q: Query, urgency: str) -> list[dict[str, Any]]:
     rows = directory.nearby(db, q.lat, q.lon, q.radius_km)
     if urgency == "EMERGENCY":
         # Prefer facilities that can plausibly receive an emergency; keep the rest only if nothing else is near.
-        capable = [r for r in rows if r["facility_type"] not in _NOT_FOR_EMERGENCY and r["emergency"] is not False]
+        capable = [r for r in rows if r["facility_type"] not in _NOT_FOR_EMERGENCY and r["emergency"] is not False
+                   and not _SINGLE_SPECIALTY.search(r["name"] or "")]
         rows = capable or rows
     rows = rows[:40]
     legs = routing.table((q.lat, q.lon), [(r["location"]["lat"], r["location"]["lon"]) for r in rows])
     for r, leg in zip(rows, legs, strict=False):
         r.update(estimated_road_km=leg.distance_km, estimated_travel_minutes=leg.minutes, travel_source=leg.source)
     rows.sort(key=lambda r: r["estimated_travel_minutes"])
-    return rows[:DIRECTORY_LIMIT]
+    out = rows[:DIRECTORY_LIMIT]
+    if urgency == "EMERGENCY" and out and not any(r["facility_type"] in _HIGHER_CENTRES for r in out):
+        # Always show the nearest medical college / super-speciality hospital too: some emergencies need one.
+        higher = next((r for r in rows[DIRECTORY_LIMIT:] if r["facility_type"] in _HIGHER_CENTRES), None)
+        if higher is not None:
+            out = out[:-1] + [higher]
+    return out
 
 
 def _specialists_now(db: Session, ids: list[uuid.UUID], specialty: str) -> dict[uuid.UUID, str]:

@@ -220,12 +220,57 @@ produced impossible routes. Ranking weights now depend on urgency (`matching/ser
 time weighs most, so a 3-minute hospital is no longer ranked below a 79-minute one because of a specialist.
 
 **Real hospitals.** `import-osm-hospitals` imports hospitals mapped in OpenStreetMap that lie inside a J&K district
-boundary (PostGIS point-in-polygon; 2026-11-29: 337 imported, 144 outside J&K and 19 unnamed skipped). They live in
-`directory_facilities`, separate from platform hospitals (tenants): no portal, no staff, **no availability**. Patients
-see them as "Other hospitals nearby — not connected to Prana AI, call before you go", with road time, phone where
-mapped (few are) and directions. Types are read from names and labelled as such; the same hospital mapped twice is
-shown once. A listing within 250 m of an onboarded real (non-synthetic) hospital is linked to it and no longer shown
-separately. Data © OpenStreetMap contributors, ODbL — keep the attribution. Re-run both commands to refresh.
+boundary (PostGIS point-in-polygon), then applies the verified corrections in `backend/prana/directory/curated_jk.py`
+(`--no-curation` skips them). They live in `directory_facilities`, separate from platform hospitals (tenants): no
+portal, no staff, **no availability**. Patients see them as "Other hospitals nearby — not connected to Prana AI, call
+before you go", with road time, phone where known and directions. A listing within 250 m of an onboarded real
+(non-synthetic) hospital is linked to it and no longer shown separately. Data © OpenStreetMap contributors, ODbL —
+keep the attribution. Re-run both commands to refresh.
+
+- **One listing per facility.** osmium exports a building outline twice (way `w123` and area `a246`); both are the
+  way `w123`. Different elements with the same name within 150 m (a point and an outline) are merged: the extra rows
+  stay inactive with `merged_into_id`, and the kept listing's `osm_refs` lists every element, so each listing traces
+  back to openstreetmap.org. Re-imports are idempotent and keep listing ids (claims stay valid).
+- **Not listed:** unnamed features, vets, parts of a hospital mapped as their own feature ("Casualty", "… Gate
+  Entrance"), anything "under construction" or tagged disused, and phones that cannot be the facility's line (service
+  codes such as 102/108, numbers without an STD code). STD landlines mapped without the leading 0 get it back.
+- **District names.** OSM spells some districts differently ("Bandipore"); without the alias the importer used the
+  much smaller Bandipora *tehsil* and silently dropped Gurez, Sonawari and Hajin.
+- 2026-11-30, `map-data` of 2026-11-29: 337 → 289 active listings (44 outline/area double imports and 5 same-name
+  duplicates merged, 3 non-facilities removed, 3 hidden, 6 Bandipora hospitals and 1 curated listing added); 31
+  listings carry verified details; phones on 29 listings (was 14), websites on 14 (was 9).
+
+### Curating real hospitals (verified details only)
+
+`curated_jk.py` is versioned data (`DATASET_VERSION`), reviewed like code. Rules:
+
+1. **Every value has a source.** Each field is a `Fact(value, source_url, note)` read on that page on `verified_on`.
+   Preferred: the hospital's or medical college's own site; Government of J&K district sites
+   (`<district>.nic.in/public-utility-category/hospitals/`, `ramban.gov.in`); GMC sites. Wikipedia/Wikidata only to
+   corroborate names and coordinates of large institutions; news only for status (opened, moved, not open yet).
+   Directories (Justdial, Practo, Bajaj Finserv Health, myupchar…) are never a source.
+2. **Never guess.** A phone, website or coordinate that cannot be verified is left out. If official sources conflict,
+   use the official one closest to the hospital and write the conflict in `note`. A website that does not load is not
+   shown (say so in `notes`).
+3. **Correct, merge, clear or hide.** `osm=("w…", "n…")` names the OSM elements that are this facility (the first is
+   kept, the rest are merged into it). `clear=(("phone", reason),)` removes an OSM value official sources contradict.
+   `hide=Fact(reason, source)` takes a listing off the map (e.g. AIIMS Awantipora until its OPD opens; a college
+   campus that is not where patients are seen). An entry with no `osm` is a listing of its own (`source = CURATED`)
+   and needs a verified `location` and district code.
+4. **Show provenance.** The API returns `verified` (fields, date, source URLs, `removed`) and Find Care shows
+   "Checked against official sources on …" with links; OSM-derived locations keep "© OpenStreetMap contributors".
+   Nothing here is availability — the listing still says "call before you go".
+
+To add or correct an entry: find the element on openstreetmap.org (or in `map-data/jk-hospitals.geojsonseq`), open the
+official page, add or edit the `Curated(...)` entry with a source for every field, bump `DATASET_VERSION`, run the
+import and check its summary (it lists entries whose OSM elements were not found). Covered so far (2026-11-30): GMC
+Jammu, SMGS, Government Hospitals Gandhi Nagar and Sarwal, ASCOMS, AIIMS Vijaypur, G.B. Pant Cantonment Hospital,
+ESIC Bari Brahmana, SMVD Narayana (Kakryal, Katra), CHC Katra, DH Reasi, GMC Udhampur, Banihal, SKIMS Soura and
+Bemina, SMHS, Lal Ded, G.B. Pant Sonwar, Children Hospital Bemina, Bone & Joint, Chest Disease, Super Speciality and
+Psychiatric hospitals Srinagar, JLNM, MMABM Anantnag, GMC Handwara, DH Pulwama, Shopian, Ganderbal, Bandipora and
+Budgam. Not yet listed because location or name could not be verified: GMC Rajouri, GMC Baramulla, GMC Kathua's
+hospital, GMC Doda's associated hospital (two unverified OSM points), Super Speciality, Psychiatric and Chest Disease
+hospitals Jammu, and the district hospitals of Samba, Poonch, Kishtwar, Ramban and Kathua.
 
 ## 7. Speech input
 

@@ -107,7 +107,8 @@ def test_updates_are_newest_first_and_capped(client, factory):
 def test_listings_are_points_only_and_skip_linked_ones(client, factory, db, osm_files):  # noqa: F811
     directory.import_osm(db, *osm_files)
     body = client.get(URL).json()
-    assert body["counts"]["osm_listed"] == 3 and len(body["listings"]) == 3
+    # n1 and w2 are the same hospital (a point and its building), merged into one listing.
+    assert body["counts"]["osm_listed"] == 2 and len(body["listings"]) == 2
     assert all(isinstance(p, list) and len(p) == 2 for p in body["listings"])
     lat, lon = body["listings"][0]
     assert 32 < lat < 35 and 73 < lon < 77
@@ -118,6 +119,6 @@ def test_listings_are_points_only_and_skip_linked_ones(client, factory, db, osm_
     assert directory.link_to_hospitals(db) >= 1
     db.commit()
     body = client.get(URL).json()
-    assert body["counts"]["osm_listed"] == 3  # still listed from OpenStreetMap...
-    assert len(body["listings"]) < 3  # ...but drawn once, as the connected hospital
+    assert body["counts"]["osm_listed"] == 2  # still listed from OpenStreetMap...
+    assert len(body["listings"]) < 2  # ...but drawn once, as the connected hospital
     assert str(h.id) in {x["id"] for x in body["hospitals"]}

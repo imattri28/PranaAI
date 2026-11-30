@@ -76,17 +76,27 @@ def reset_access(email: str, set_password: bool) -> None:
           + (", password changed" if set_password else "") + ". They must enrol MFA again at next sign-in.")
 
 
-def import_osm_hospitals(hospitals: str, districts: str) -> None:
+def import_osm_hospitals(hospitals: str, districts: str, curation: bool = True) -> None:
+    from .directory import curated_jk
     from .directory import service as directory
 
     for path in (hospitals, districts):
         if not os.path.exists(path):
             sys.exit(f"error: {path} not found. Run scripts/prepare_maps.sh first.")
     with session_factory()() as db:
-        r = directory.import_osm(db, hospitals, districts)
-    print(f"OpenStreetMap hospitals: {r.imported} new, {r.updated} updated, {r.deactivated} no longer mapped, "
-          f"{r.linked} linked to onboarded hospitals; skipped {r.skipped_unnamed} unnamed, "
-          f"{r.skipped_outside} outside J&K, {r.skipped_other} other.")
+        r = directory.import_osm(db, hospitals, districts, curated=curated_jk.CURATED if curation else ())
+        listed = directory.stats(db)["listed"]
+    print(f"OpenStreetMap hospitals: {r.imported} new, {r.updated} updated, {r.deactivated} no longer listed, "
+          f"{r.merged} duplicates merged, {r.linked} linked to onboarded hospitals; skipped {r.skipped_unnamed} "
+          f"unnamed, {r.skipped_outside} outside J&K, {r.skipped_other} other (vets, parts of a hospital, "
+          f"not open yet).")
+    if curation:
+        print(f"Verified details ({curated_jk.DATASET_VERSION}): {r.curated} listings corrected from official "
+              f"sources, {r.curated_added} added, {r.curated_hidden} hidden.")
+        if r.curated_missing:
+            print(f"  warning: not found in this OpenStreetMap extract, check curated_jk.py: "
+                  f"{', '.join(r.curated_missing)}")
+    print(f"Listed now: {listed} real hospitals (no availability shown for any of them).")
 
 
 def seed_demo(fresh: bool, patients: int) -> None:
@@ -136,13 +146,15 @@ def main(argv: list[str] | None = None) -> None:
     oi = sub.add_parser("import-osm-hospitals", help="List real J&K hospitals from OpenStreetMap")
     oi.add_argument("--hospitals", default="/map-data/jk-hospitals.geojsonseq")
     oi.add_argument("--districts", default="/map-data/jk-districts.geojsonseq")
+    oi.add_argument("--no-curation", action="store_true",
+                    help="skip the verified corrections in prana/directory/curated_jk.py (OpenStreetMap data only)")
     ra = sub.add_parser("reset-access", help="Recover an account: clear MFA, revoke sessions, unlock")
     ra.add_argument("--email", required=True)
     ra.add_argument("--password", action="store_true", help="also set a new password (PRANA_ADMIN_PASSWORD or prompt)")
     a = p.parse_args(argv)
     {"create-admin": lambda: create_admin(a.email, a.name), "seed-demo": lambda: seed_demo(a.fresh, a.patients),
      "verify-audit": verify_audit, "reset-access": lambda: reset_access(a.email, a.password),
-     "import-osm-hospitals": lambda: import_osm_hospitals(a.hospitals, a.districts)}[a.cmd]()
+     "import-osm-hospitals": lambda: import_osm_hospitals(a.hospitals, a.districts, not a.no_curation)}[a.cmd]()
 
 
 if __name__ == "__main__":
