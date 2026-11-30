@@ -104,6 +104,7 @@ Each stable state is tagged in git:
 | `checkpoint/02-synthetic-network` | + synthetic network and live simulator |
 | `checkpoint/03-home-page` | + new home page with the live network map |
 | `checkpoint/04-voice-reply` | + spoken reply in the patient's language |
+| `checkpoint/05-real-hospitals` | + real hospital directory cleaned and verified (Narayana etc.), CI green |
 
 To go back: `git switch -c rollback checkpoint/03-home-page`, then rebuild the changed services
 (`docker compose up -d --build prana-frontend speech`). A database backup taken before the first reseed is in
