@@ -26,6 +26,9 @@ from prana.resources.models import ResourceInventory
 def seeded(db, monkeypatch):
     monkeypatch.setattr(demo, "SNAPSHOT_DAYS", 1)
     monkeypatch.setattr(demo, "EVENT_DAYS", {"portal": 1, "stale": 1, "hmis": 1, "api": 1})
+    monkeypatch.setattr(demo, "REQUEST_DAYS", 3)
+    monkeypatch.setattr(demo, "VISIT_DAYS", (-1, 2))
+    monkeypatch.setattr(demo, "ROSTER_DAYS", (-1, 2))
     counts = demo.seed(db, password="Correct-Horse-42", patients=80, log=lambda _m: None)
     db.expire_all()
     return counts
@@ -65,7 +68,7 @@ def test_seed_builds_a_consistent_synthetic_network(db, seeded):
     assert len(holds) == seeded["beds_held_now"] >= 1
     reserved = db.execute(select(func.sum(ResourceInventory.reserved))).scalar_one()
     assert reserved == len(holds)
-    assert seeded["requests_open"] == 10 and seeded["opd_visits"] > 500 and seeded["doctors"] > 300
+    assert seeded["requests_open"] == 10 and seeded["opd_visits"] > 100 and seeded["doctors"] > 300
 
 
 def test_seeded_first_person_intakes_match_the_patient(db, seeded):

@@ -48,6 +48,9 @@ from .catalogue import FACILITIES, Facility
 
 DOMAIN = "prana.example"
 SNAPSHOT_DAYS = 8
+REQUEST_DAYS = 14          # history of patient requests
+VISIT_DAYS = (-6, 4)       # OPD visits from 6 days ago to 3 days ahead
+ROSTER_DAYS = (-3, 11)     # duty shifts from 3 days ago to 10 days ahead
 EVENT_DAYS = {"portal": 7, "stale": 7, "hmis": 3, "api": 3}
 CADENCE_MIN = {"hmis": 15, "api": 20, "portal": 55, "stale": 55}
 SIZE_WEIGHT = {"MEDICAL_COLLEGE": 7, "SUPER_SPECIALTY": 4, "MULTI_SPECIALTY": 3, "SUB_DISTRICT_HOSPITAL": 2,
@@ -240,9 +243,9 @@ class Seeder:
                                        reported_at=self.now - timedelta(hours=2 + pf.unit("svc", f.key, code) * 70)))
             depts: dict[str, uuid.UUID] = {}
             for spec in pf.departments(f, svc):
-                d = Department(hospital_id=h.id, specialty_code=spec, name=cat.DEPARTMENT_NAMES[spec])
-                db.add(d)
-                db.flush()
+                d = Department(id=uuid.uuid4(), hospital_id=h.id, specialty_code=spec,
+                               name=cat.DEPARTMENT_NAMES[spec])
+                db.add(d)  # ids are assigned here, so no flush per row (fewer round trips)
                 depts[spec] = d.id
             self.departments[f.key] = depts
             self.counts["hospitals"] += 1
@@ -282,13 +285,12 @@ class Seeder:
                     rr = pf.rng_for("doctor", f.key, spec, idx)
                     name, _ = person(rr, f.district)
                     reg_seq += 1 + rr.randint(0, 40)
-                    doc = Doctor(full_name=f"Dr. {name}", registration_number=f"JKMC-{reg_seq}",
+                    doc = Doctor(id=uuid.uuid4(), full_name=f"Dr. {name}", registration_number=f"JKMC-{reg_seq}",
                                  registration_council="J&K Medical Council", specialty_code=spec,
                                  qualification=cat.QUALIFICATIONS.get(spec), verification_status="VERIFIED"
                                  if rr.random() < 0.88 else "PENDING", created_by_hospital_id=h.id,
                                  is_synthetic=True, created_at=h.verified_at + timedelta(days=rr.uniform(1, 20)))
                     db.add(doc)
-                    db.flush()
                     senior = idx == 0
                     db.add(DoctorAssignment(doctor_id=doc.id, hospital_id=h.id, department_id=dept_id,
                                             designation=rr.choice(cat.DESIGNATIONS_SENIOR if senior
@@ -296,7 +298,7 @@ class Seeder:
                                             start_date=(h.verified_at - timedelta(days=rr.randint(100, 2500))).date()))
                     self.counts["doctors"] += 1
                     doctor_key = f"{f.key}:{spec}:{idx}"
-                    for offset in range(-3, 11):
+                    for offset in range(*ROSTER_DAYS):
                         day = today + timedelta(days=offset)
                         for kind, start, end in pf.shifts_for_day(doctor_key, spec, idx, team, day):
                             confirmed = start <= self.now + timedelta(minutes=30) and kind != "LEAVE"
@@ -306,6 +308,7 @@ class Seeder:
                                 source="PORTAL", confirmed_by=self.staff[f.key].id if confirmed else None,
                                 confirmed_at=(start - timedelta(minutes=10)) if confirmed else None,
                                 created_at=start - timedelta(days=7), updated_at=start - timedelta(days=7)))
+        db.flush()  # doctors and assignments first: the bulk insert below does not autoflush
         for i in range(0, len(shift_rows), 5000):
             db.execute(insert(DutyShift), shift_rows[i:i + 5000])
         self.counts["duty_shifts"] = len(shift_rows)
@@ -492,7 +495,7 @@ class Seeder:
         rr = pf.rng_for("requests", ist_day(now))
         # (age of the request in minutes) for every request: ~34 a day, busier in the day and evening.
         times: list[float] = []
-        for day in range(14):
+        for day in range(REQUEST_DAYS):
             for _ in range(int(rr.uniform(28, 40))):
                 hour = rr.choices(range(24), HOURLY_WEIGHT)[0]
                 at = (now.astimezone(pf.IST).replace(hour=hour, minute=rr.randint(0, 59))
@@ -648,7 +651,7 @@ class Seeder:
             # General OPD (None) plus every department that sees outpatients for the reasons we have.
             opd: list[tuple[str | None, Any]] = [(None, None)] + [
                 (s, d) for s, d in self.departments[f.key].items() if s not in pf.OPD_EXCLUDE and by_spec.get(s)]
-            for offset in range(-6, 4):
+            for offset in range(*VISIT_DAYS):
                 day = today + timedelta(days=offset)
                 if day.weekday() == 6:
                     continue
