@@ -47,6 +47,11 @@ Every hospital's key is in `backend/prana/demo/catalogue.py` (e.g. `dal-view`, `
    - the reply in the patient's own language, which can be listened to;
    - the ranked hospitals with real road distance and time on the offline map, each with the reasons.
    Send a request and ask for a bed to be held.
+   **Real hospitals:** searching from Katra lists CHC Katra and *Shri Mata Vaishno Devi Narayana Superspeciality
+   Hospital*. Both are real and come from OpenStreetMap, with name, phone and website checked against official sources
+   (the card links them). They show **no bed figures**, because they are not connected: Prana AI never invents
+   availability for a real hospital. When such a hospital joins, it **claims this listing** (`/register-hospital`,
+   "claim") and starts reporting; the platform operator sees the claim in the review queue.
 3. **Hospital (3 min).** Sign in as `tims@prana.example` in a second browser window. Show:
    - the request arriving in **Patient requests** with the patient's intake;
    - **confirming it with a bed hold**: the ICU count drops by one on the Overview;
