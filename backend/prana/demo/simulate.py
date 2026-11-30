@@ -40,7 +40,9 @@ from . import profiles as pf
 log = logging.getLogger("prana.demo")
 
 CADENCE_MIN = {"hmis": (5, 4), "api": (7, 5), "portal": (10, 12)}  # (base, spread) minutes between reports
-MANUAL_PAUSE = timedelta(minutes=45)  # leave a resource alone after a person updated it
+# Leave a resource alone for a while after a person (e.g. a presenter signed in as the hospital admin) updated it.
+# Shorter than the shortest freshness window (30 min), so figures never go stale because of the pause.
+MANUAL_PAUSE = timedelta(minutes=15)
 
 
 class _Ctx:
@@ -91,9 +93,10 @@ def report_availability(c: _Ctx, r: random.Random) -> int:
         if who is None or not _due(f.key, inv, f.style, now):
             continue
         source, principal = who
-        if inv.reported_by and inv.reported_by != principal.actor_label and inv.reported_at \
-                and now - inv.reported_at < MANUAL_PAUSE:
-            continue  # someone updated this by hand: do not overwrite their figures for a while
+        desk = c.staff_principal(inv.hospital_id)  # the synthetic staff user who also places bed holds
+        simulated = {principal.actor_label, desk.actor_label if desk else None, "system"}
+        if inv.reported_by not in simulated and inv.reported_at and now - inv.reported_at < MANUAL_PAUSE:
+            continue  # a person updated this by hand: do not overwrite their figures for a while
         cap = inv.total_capacity - inv.out_of_service - inv.reserved
         occ = pf.next_occupied(f, inv.resource_code, min(inv.occupied, max(cap, 0)), max(cap, 0), now, r)
         try:

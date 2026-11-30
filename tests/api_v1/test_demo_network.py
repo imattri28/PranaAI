@@ -146,3 +146,25 @@ def test_simulator_does_nothing_in_production_like_environments(db, seeded, monk
     s = config.get_settings()
     monkeypatch.setattr(type(s), "is_production_like", property(lambda self: True))
     assert simulate.tick(db, {}) == {}
+
+
+def test_simulator_pauses_only_after_a_person_edits(db, seeded, monkeypatch):
+    """Updates by the synthetic desk staff (e.g. placing a bed hold) never pause the simulator; an edit by someone
+    else (a presenter signed in as the hospital admin) is left alone briefly, and never long enough to go stale."""
+    from prana.identity.models import RoleAssignment
+
+    tims = db.execute(select(Hospital).where(Hospital.name == "Tawi Institute of Medical Sciences")).scalar_one()
+    roles = {r.role: r.user_id for r in db.execute(select(RoleAssignment).where(
+        RoleAssignment.hospital_id == tims.id)).scalars()}
+    rows = {i.resource_code: i for i in db.execute(select(ResourceInventory).where(
+        ResourceInventory.hospital_id == tims.id)).scalars()}
+    now = utcnow()
+    by_desk, by_admin = rows["ICU_BED"], rows["EMERGENCY_BED"]
+    by_desk.reported_by, by_desk.reported_at = f"user:{roles['HOSPITAL_STAFF']}", now - timedelta(minutes=12)
+    by_admin.reported_by, by_admin.reported_at = f"user:{roles['HOSPITAL_ADMIN']}", now - timedelta(minutes=12)
+    db.commit()
+    assert simulate.MANUAL_PAUSE < timedelta(minutes=30)
+    simulate.tick(db, {"last_request_at": now})
+    db.expire_all()
+    assert db.get(ResourceInventory, by_desk.id).reported_at > now - timedelta(minutes=1)  # kept fresh
+    assert db.get(ResourceInventory, by_admin.id).reported_at < now - timedelta(minutes=11)  # left alone
