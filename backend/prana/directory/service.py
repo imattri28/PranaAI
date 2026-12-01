@@ -205,6 +205,27 @@ def nearby(db: Session, lat: float, lon: float, radius_km: float, limit: int = 6
              "attribution": ATTRIBUTION} for f, m, la, lo, dname in rows]
 
 
+def listing(db: Session, facility_id: uuid.UUID) -> dict[str, Any]:
+    from ..core.errors import NotFound
+    from ..hospitals.models import Hospital
+
+    row = db.execute(select(DirectoryFacility, func.ST_Y(func.Geometry(DirectoryFacility.location)),
+                            func.ST_X(func.Geometry(DirectoryFacility.location)), District)
+                     .join(District, District.id == DirectoryFacility.district_id)
+                     .where(DirectoryFacility.id == facility_id, DirectoryFacility.is_active.is_(True))).first()
+    if row is None:
+        raise NotFound("Listing not found")
+    f, lat, lon, d = row
+    pending = db.execute(select(Hospital.id).where(Hospital.claimed_directory_id == f.id,
+                                                   Hospital.verification_status.in_(("PENDING", "UNDER_REVIEW")))
+                         ).first()
+    return {"id": f.id, "name": f.name, "facility_type": f.facility_type, "ownership": f.ownership,
+            "district": {"code": d.code, "name": d.name}, "address": f.address, "phone": f.phone,
+            "website": f.website, "location": {"lat": round(lat, 6), "lon": round(lon, 6)},
+            "source": "OpenStreetMap", "source_ref": f.source_ref, "attribution": ATTRIBUTION,
+            "claim_status": "LINKED" if f.linked_hospital_id else ("PENDING" if pending else "CLAIMABLE")}
+
+
 def stats(db: Session) -> dict[str, Any]:
     total = db.execute(select(func.count()).select_from(DirectoryFacility)
                        .where(DirectoryFacility.is_active.is_(True))).scalar_one()

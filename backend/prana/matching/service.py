@@ -29,6 +29,7 @@ from ..directory import service as directory
 from ..doctors import service as doctors
 from ..doctors.models import Doctor, DoctorAssignment, DutyShift
 from ..geo import routing
+from ..hospitals import publication
 from ..hospitals import service as hospitals
 from ..hospitals.models import Hospital, HospitalService
 from ..hospitals.schemas import HospitalPublic
@@ -134,8 +135,10 @@ def discover(db: Session, q: Query) -> dict[str, Any]:
             "estimated_travel_minutes": int(math.ceil(minutes)), "travel_source": leg.source,
             "factors": {k: {"weight": weights[k], "value": round(v, 2), "points": round(weights[k] * v, 1)}
                         for k, v in factors.items()},
-            "resources": res_view, "specialist_status": spec or ("NOT_REQUIRED" if not specialty else "NONE"),
-            "explanation": _explain(h, req_services, limited, res_view, specialty, spec, minutes, leg.source),
+            # Scoring used the full figures above; what leaves the system follows the hospital's publication choices.
+            "resources": (shown := publication.filter_resources(res_view, publication.effective(h.publication))),
+            "specialist_status": spec or ("NOT_REQUIRED" if not specialty else "NONE"),
+            "explanation": _explain(h, req_services, limited, shown, specialty, spec, minutes, leg.source),
         })
     results.sort(key=lambda r: (-r["score"], r["distance_km"]))
     return {
@@ -216,7 +219,8 @@ def _explain(h: Hospital, req_services, limited, res_view, specialty, spec, minu
                      + (f" (limited: {', '.join(s.replace('_', ' ').lower() for s in limited)})" if limited else ""))
     for r in res_view:
         if r["status"] == "AVAILABLE":
-            lines.append(f"{r['name']}: {r['available']} reported available, updated {r['age_minutes']:.0f} min ago")
+            count = "" if r.get("counts_hidden") else f"{r['available']} "
+            lines.append(f"{r['name']}: {count}reported available, updated {r['age_minutes']:.0f} min ago")
         elif r["status"] == "STALE":
             lines.append(f"{r['name']}: last report is {r['age_minutes']:.0f} min old — may be out of date")
         elif r["status"] == "UNKNOWN":

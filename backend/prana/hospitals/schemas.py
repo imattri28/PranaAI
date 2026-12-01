@@ -108,6 +108,8 @@ class RegistrationRequest(BaseModel):
     hospital: HospitalCreate
     applicant: Applicant
     declaration: bool = Field(description="Applicant confirms they are authorised to register this facility")
+    directory_facility_id: uuid.UUID | None = Field(
+        None, description="The OpenStreetMap listing this registration claims (from GET /directory/{id})")
 
 
 class DistrictOut(BaseModel):
@@ -157,6 +159,8 @@ class HospitalAdminView(HospitalPublic):
     verified_at: datetime | None
     is_active: bool
     created_at: datetime
+    # The OpenStreetMap listing this hospital claimed, with the distance between the two locations.
+    claimed_listing: dict | None = None
 
 
 class VerificationDecision(BaseModel):

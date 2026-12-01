@@ -65,6 +65,12 @@ class Hospital(Base, UUIDPk, Timestamps):
     verified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The OpenStreetMap listing this registration claims (directory_facilities). Linked to it once verified.
+    claimed_directory_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("directory_facilities.id", ondelete="SET NULL"))
+    # What the hospital chooses to publish beyond the platform minimum. See hospitals/publication.py.
+    publication: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict,
+                                                        server_default=text("'{}'::jsonb"))
 
     __table_args__ = (
         CheckConstraint(_in("hospital_type", HOSPITAL_TYPES), name="type_valid"),

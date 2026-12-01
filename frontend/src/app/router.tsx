@@ -91,6 +91,7 @@ export const router = createBrowserRouter([
           { path: 'integrations', element: <AdminOnly>{page(() => import('@/features/hospital/Integrations'))}</AdminOnly> },
           { path: 'staff', element: <AdminOnly>{page(() => import('@/features/hospital/Staff'))}</AdminOnly> },
           { path: 'profile', element: page(() => import('@/features/hospital/Profile')) },
+          { path: 'publishing', element: <AdminOnly>{page(() => import('@/features/hospital/Publishing'))}</AdminOnly> },
         ],
       },
       {

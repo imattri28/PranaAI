@@ -148,6 +148,35 @@ def update_profile(hospital_id: uuid.UUID, body: schemas.HospitalUpdate, princip
 
 
 # ------------------------------------------------------------------ tenant: departments
+@router.get("/hospitals/{hospital_id}/publication", summary="What this hospital publishes (and the fixed minimum)")
+def get_publication(hospital_id: uuid.UUID, principal: CurrentPrincipal, db: DB):
+    from . import publication
+
+    h = authorize_hospital(db, principal, hospital_id, Perm.HOSPITAL_VIEW)
+    return {"settings": publication.effective(h.publication).model_dump(),
+            "always_public": publication.ALWAYS_PUBLIC}
+
+
+@router.put("/hospitals/{hospital_id}/publication", summary="Choose what the public sees (hospital admins)")
+def put_publication(hospital_id: uuid.UUID, body: dict, principal: CurrentPrincipal, db: DB):
+    from ..audit import service as audit
+    from ..core.errors import ValidationFailed
+    from . import publication
+
+    h = authorize_hospital(db, principal, hospital_id, Perm.HOSPITAL_PROFILE_MANAGE)
+    try:
+        new = publication.Publication(**body)
+    except ValueError as exc:
+        raise ValidationFailed("Invalid publication settings", code="PUBLICATION_INVALID",
+                               details={"error": str(exc)[:300]}) from exc
+    before = publication.effective(h.publication).model_dump()
+    h.publication = new.model_dump()
+    audit.record(db, action="hospital.publication_changed", entity_type="hospital", entity_id=h.id,
+                 principal=principal, hospital_id=h.id, before=before, after=h.publication)
+    db.commit()
+    return {"settings": h.publication, "always_public": publication.ALWAYS_PUBLIC}
+
+
 @router.get("/hospitals/{hospital_id}/departments", response_model=list[schemas.DepartmentOut])
 def list_departments(hospital_id: uuid.UUID, db: DB, principal: OptionalPrincipal):
     h = service.get_hospital(db, hospital_id)

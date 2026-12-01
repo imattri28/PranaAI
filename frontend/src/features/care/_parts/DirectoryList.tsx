@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ExternalLink, Globe, Navigation, Phone } from 'lucide-react';
 import type { DirectoryFacility } from '@/lib/types';
 import { Badge, Card, CardHeader } from '@/components/ui';
@@ -34,6 +35,9 @@ export function DirectoryList({ items, origin, onShowRoute, title = 'Other hospi
                   about {formatMinutes(d.estimated_travel_minutes)} by road ({d.estimated_road_km} km{d.travel_source === 'osrm' ? '' : ', straight-line estimate'})</span>
               </p>
               {d.address && <p className="mt-0.5 text-xs text-[var(--text-faint)]">{d.address}</p>}
+              <Link to={`/register-hospital?claim=${d.id}`} className="mt-0.5 inline-block text-xs font-medium text-[var(--primary)] hover:underline">
+                Work at this hospital? Claim this listing
+              </Link>
             </div>
             <div className="flex flex-wrap gap-2">
               {d.phone ? (
@@ -53,7 +57,7 @@ export function DirectoryList({ items, origin, onShowRoute, title = 'Other hospi
         ))}
       </ul>
       <p className="border-t border-[var(--border)] px-5 py-2 text-[11px] text-[var(--text-faint)]">
-        Listings {items[0].attribution} (ODbL). Hospital types are read from names and may be wrong. Is your hospital listed here? Hospitals can register to share live availability.
+        Listings {items[0].attribution} (ODbL). Hospital types are read from names and may be wrong. Hospitals can claim their listing to share live availability.
       </p>
     </Card>
   );

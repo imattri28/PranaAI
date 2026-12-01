@@ -92,7 +92,9 @@ export function ResourceRow({ r }: { r: PublicResource }) {
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-3">
       <div className="min-w-0">
         <p className="text-sm font-medium text-[var(--text-main)]">{r.name}</p>
-        <p className="text-xs text-[var(--text-faint)]">{r.operational_capacity} in service{r.total_capacity !== r.operational_capacity ? ` of ${r.total_capacity}` : ''}</p>
+        {r.operational_capacity !== null && r.operational_capacity !== undefined
+          ? <p className="text-xs text-[var(--text-faint)]">{r.operational_capacity} in service{r.total_capacity !== r.operational_capacity ? ` of ${r.total_capacity}` : ''}</p>
+          : <p className="text-xs text-[var(--text-faint)]">The hospital publishes status only, not numbers</p>}
       </div>
       <div className="flex flex-col items-end gap-1">
         <StatusChip status={r.status} available={r.available} />
@@ -192,14 +194,14 @@ export function RosterSection({ hospitalId }: { hospitalId: string }) {
             : q.data.items.length === 0 ? <EmptyState icon={<Stethoscope className="size-8" aria-hidden />} title="No doctors listed">This hospital has not published its doctor roster.</EmptyState>
               : (
                 <ul className="divide-y divide-[var(--border)] px-5">
-                  {q.data.items.map((d) => {
+                  {q.data.items.map((d, i) => {
                     const st = doctorStatus(d.availability);
                     return (
-                      <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                      <li key={d.id ?? `specialty-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div className="flex min-w-0 items-start gap-2.5">
                           <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-[var(--bg-card-subtle)] text-[var(--text-faint)]"><UserRound className="size-4" aria-hidden /></span>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-[var(--text-main)]">{d.full_name}</p>
+                            <p className="text-sm font-medium text-[var(--text-main)]">{d.full_name ?? specName(d.specialty_code)}</p>
                             <p className="text-xs text-[var(--text-faint)]">{[specName(d.specialty_code), d.designation, d.qualification].filter(Boolean).join(' · ')}</p>
                           </div>
                         </div>
