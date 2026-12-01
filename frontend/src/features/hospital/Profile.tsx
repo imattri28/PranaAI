@@ -8,7 +8,7 @@ import { patch } from '@/lib/api';
 import { dateTime } from '@/lib/format';
 import { useDocumentTitle } from '@/lib/hooks';
 import {
-  Alert, Badge, Button, Card, CardHeader, Checkbox, DemoBadge, ErrorState, Field, Input, PageHeader, Spinner,
+  Alert, Badge, Button, Card, CardHeader, Checkbox, ErrorState, Field, Input, PageHeader, Spinner,
 } from '@/components/ui';
 import { useHospital } from './context';
 import { hk, useProfile, type HospitalProfile } from './_parts/api';
@@ -211,7 +211,7 @@ function ProfileView({ h }: { h: HospitalProfile }) {
           <KV label="Ownership">{humanType(h.ownership)}</KV>
           <KV label="District">{h.district.name}{h.district.division ? `, ${h.district.division} division` : ''}</KV>
           <KV label="Verification">
-            <span className="inline-flex flex-wrap items-center gap-1.5"><VerificationBadge status={h.verification_status} /><DemoBadge show={h.is_synthetic} /></span>
+            <span className="inline-flex flex-wrap items-center gap-1.5"><VerificationBadge status={h.verification_status} /></span>
             {h.verified_at && <span className="mt-0.5 block text-xs text-[var(--text-faint)]">Verified {dateTime(h.verified_at)}</span>}
           </KV>
         </dl>
@@ -271,9 +271,6 @@ export default function Profile() {
         actions={isAdmin ? (!editing && q.data && <Button icon={<Pencil className="size-4" aria-hidden />} onClick={() => { setEditing(true); setSaved(false); }}>Edit profile</Button>)
           : <ReadOnlyNote />} />
       <div aria-live="polite">{saved && <Alert tone="success">Profile saved.</Alert>}</div>
-      {q.data?.is_synthetic && (
-        <Alert tone="info" title="Demonstration hospital">This record is synthetic demo data and is not a real facility.</Alert>
-      )}
       {q.isLoading ? <Spinner label="Loading profile" /> : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : q.data && (editing && isAdmin
           ? <ProfileForm h={q.data} onDone={(ok) => { setEditing(false); setSaved(ok); }} />

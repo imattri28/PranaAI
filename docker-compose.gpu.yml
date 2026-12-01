@@ -1,8 +1,18 @@
-# Optional: run the local language model on an NVIDIA GPU (Docker Desktop + WSL2, or Linux with the NVIDIA
-# container toolkit).   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# Optional: run the local language model and speech-to-text on an NVIDIA GPU (Docker Desktop + WSL2, or Linux
+# with the NVIDIA container toolkit).   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 # or set COMPOSE_FILE in .env (separator ';' on Windows, ':' elsewhere).
+# VRAM on a 6 GB laptop GPU (measured, see docs/ACCESS_AND_INTAKE.md §8): Ollama qwen2.5:3b ~2.6 GB plus Whisper
+# small (int8_float16) well under 1 GB. The speech service falls back to CPU by itself if the GPU is unusable.
 services:
   ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  speech:
     deploy:
       resources:
         reservations:

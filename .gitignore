@@ -25,3 +25,7 @@ data/
 
 # Offline map data built by scripts/prepare_maps.sh
 map-data/
+
+# Local database backups (never commit)
+backups/
+*.dump

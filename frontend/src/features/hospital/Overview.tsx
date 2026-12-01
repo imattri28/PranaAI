@@ -6,7 +6,7 @@ import { get, qs } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useDocumentTitle, useLiveInvalidation } from '@/lib/hooks';
 import {
-  Alert, Badge, Card, CardHeader, DemoBadge, EmptyState, ErrorState, PageHeader, Spinner, Stat, StatusChip, sourceLabel,
+  Alert, Badge, Card, CardHeader, EmptyState, ErrorState, PageHeader, Spinner, Stat, StatusChip, sourceLabel,
 } from '@/components/ui';
 import { useHospital } from './context';
 import {
@@ -64,7 +64,6 @@ export default function Overview() {
         description={<span className="inline-flex flex-wrap items-center gap-2">
           <span>{hospital.district.name} district · {hospital.code}</span>
           <VerificationBadge status={hospital.verification_status} />
-          <DemoBadge show={hospital.is_synthetic} />
         </span>} />
 
       {hospital.verification_status !== 'VERIFIED' && (

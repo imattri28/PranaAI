@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BedDouble, Building2, Gauge, Stethoscope, TrendingUp, Wind } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, CardHeader, DemoBadge, EmptyState, ErrorState, Select, Spinner, Table } from '@/components/ui';
+import { Card, CardHeader, EmptyState, ErrorState, Select, Spinner, Table } from '@/components/ui';
 import { useCatalogue } from '@/lib/hooks';
 import { dateTime, humanize, pct } from '@/lib/format';
 import { useTrends } from './data';
@@ -85,7 +85,7 @@ export function HospitalsDetailTable({ rows }: { rows: HospitalDetailRow[] }) {
           return (
             <tr key={h.hospital_id}>
               <td>
-                <div className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text-main)]">{h.name}<DemoBadge show={h.is_synthetic} /></div>
+                <div className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--text-main)]">{h.name}</div>
                 <div className="text-xs text-[var(--text-faint)]">{h.code}</div>
               </td>
               <td className="text-xs text-[var(--text-muted)]">{humanize(h.hospital_type)}</td>

@@ -127,9 +127,10 @@ export function sourceLabel(s: string) {
   return ({ PORTAL: 'hospital staff', API: 'hospital system', CSV: 'file upload', HMIS_AGENT: 'HMIS connector', SYSTEM: 'system' } as Record<string, string>)[s] ?? s.toLowerCase();
 }
 
+/** Internal marker for synthetic records, shown to platform operators only (admin views). */
 export function DemoBadge({ show }: { show?: boolean }) {
   if (!show) return null;
-  return <Badge tone="info" className="uppercase tracking-wide">Demo data</Badge>;
+  return <Badge tone="neutral" className="text-[11px]">Synthetic</Badge>;
 }
 
 // ---------------------------------------------------------------- form controls

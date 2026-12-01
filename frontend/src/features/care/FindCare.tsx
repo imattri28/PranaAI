@@ -20,6 +20,7 @@ import { DURATION_OPTIONS } from './_parts/AssessmentCard';
 import { SymptomInput } from './_parts/SymptomInput';
 import type { SpeechLanguage, SpeechResult } from './_parts/speech';
 import { EmergencyCallPanel } from './_parts/EmergencyCallPanel';
+import { markAutoplay } from './_parts/spokenReply';
 
 type Origin = { lat: number; lon: number; place: string; district?: string };
 type GeoState = 'idle' | 'explain' | 'locating' | 'error';
@@ -71,9 +72,12 @@ export default function FindCare() {
   const [showMedical, setShowMedical] = useState(false);
   const [language, setLanguage] = useState<SpeechLanguage>('en-IN');
   const [spoke, setSpoke] = useState(false);
+  // Language the speech service detected; the spoken reply uses it.
+  const [spokenLanguage, setSpokenLanguage] = useState<string | null>(null);
   const [translation, setTranslation] = useState<string | null>(null);
   const onSpoke = (r: SpeechResult) => {
     setSpoke(true);
+    if (/^[a-z]{2}(-[A-Z]{2})?$/.test(r.language)) setSpokenLanguage(r.language);
     if (r.textEn) setTranslation((t) => (t ? `${t} ${r.textEn}` : r.textEn));
   };
   const locationRef = useRef<HTMLDivElement>(null);
@@ -150,7 +154,8 @@ export default function FindCare() {
         qc.invalidateQueries({ queryKey: ['patient', 'me'] });
       }
       return post<Assessment>('/triage/assessments', {
-        symptoms_text: v.symptoms.trim(), input_mode: spoke ? 'SPEECH' : 'TEXT', language, translation_en: translation,
+        symptoms_text: v.symptoms.trim(), input_mode: spoke ? 'SPEECH' : 'TEXT', language: (spoke && spokenLanguage) || language,
+        translation_en: translation,
         duration: v.duration || null, severity: v.severity ? Number(v.severity) : null,
         age_years: v.year_of_birth ? THIS_YEAR - Number(v.year_of_birth) : null,
         medical_history: v.medical_history.trim() || null, medications: v.medications.trim() || null,
@@ -159,6 +164,7 @@ export default function FindCare() {
     },
     onSuccess: (a, v) => {
       if (a) qc.setQueryData(['assessment', a.id], a);
+      if (a && spoke) markAutoplay(a.id);  // spoken intake: the results page reads the reply aloud once
       // In emergency mode the search is for emergency care unless a red flag points to a specific emergency need.
       const need = emergency
         ? (a?.decision.urgency === 'EMERGENCY' && a.decision.need ? a.decision.need.code : 'EMERGENCY_CARE')
@@ -271,7 +277,7 @@ export default function FindCare() {
           <div className="space-y-4">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-main)]"><Stethoscope className="size-4 text-[var(--primary)]" aria-hidden />What is happening?{emergency && <span className="text-xs font-normal text-[var(--text-faint)]">(optional)</span>}</h2>
             <Field label="Describe the symptoms in your own words" htmlFor="symptoms" required={!emergency} error={errors.symptoms?.message}
-              hint="English, Hindi, Urdu or Hinglish. Use the microphone to speak instead of typing.">
+              hint="Type in English, Hindi, Urdu, Punjabi or Hinglish, or use the microphone to speak (English, Hindi or Urdu). We reply in the same language.">
               <Controller name="symptoms" control={control} render={({ field }) => (
                 <SymptomInput id="symptoms" value={field.value} onChange={field.onChange} language={language} onLanguage={setLanguage}
                   onSpoke={onSpoke} describedBy="symptom-check" invalid={!!errors.symptoms} showChips={!emergency || !field.value} />

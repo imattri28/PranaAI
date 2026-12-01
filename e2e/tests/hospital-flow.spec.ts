@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_GMC, demoHospitalId, signInPatientViaApi, signInStaffViaApi } from './support';
+import { DEMO_GMC, DEMO_OTHER_JAMMU, demoHospitalId, signInPatientViaApi, signInStaffViaApi } from './support';
 
 test('patient asks for a bed → hospital confirms and holds one → patient sees it → hold released', async ({ browser, request }) => {
   const hospitalId = await demoHospitalId(request, DEMO_GMC.name);
@@ -48,7 +48,7 @@ test('patient asks for a bed → hospital confirms and holds one → patient see
 });
 
 test('hospital staff cannot open another hospital\'s inbox or platform admin', async ({ browser, request }) => {
-  const otherId = await demoHospitalId(request, 'Demo Super Speciality Hospital, Jammu');
+  const otherId = await demoHospitalId(request, DEMO_OTHER_JAMMU);
   const ctx = await browser.newContext();
   const session = await signInStaffViaApi(ctx, DEMO_GMC.admin);
   const r = await ctx.request.get(`/api/v1/hospitals/${otherId}/referrals`,

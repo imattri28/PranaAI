@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..core.errors import NotFound
 from ..core.rbac import Principal
 from ..matching import rules
-from . import engines
+from . import engines, voice_reply
 from .models import SymptomAssessment
 
 ORDER = {"ROUTINE": 0, "URGENT": 1, "EMERGENCY": 2}
@@ -146,6 +146,8 @@ def serialise(a: SymptomAssessment, *, model_error: str | None = None) -> dict[s
                               "services": list(need.services), "resources": list(need.resources)} if need else None},
         "disclaimer": ("This is not a diagnosis. It organises what you told us so hospital staff can respond faster. "
                        "Qualified medical professionals make all treatment and admission decisions."),
+        # Short pre-written reply in the patient's language (never model text), shown and read aloud.
+        "reply": voice_reply.reply_for(a),
     }
 
 

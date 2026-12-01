@@ -13,6 +13,7 @@ from ...identity.router import router as identity_router
 from ...integrations.router import router as integrations_router
 from ...notifications.router import router as notifications_router
 from ...patients.router import router as patients_router
+from ...public.router import router as public_router
 from ...realtime.router import router as realtime_router
 from ...referrals.router import router as referrals_router
 from ...resources.router import router as resources_router
@@ -24,6 +25,7 @@ api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(health_router)
 api_router.include_router(identity_router)
 api_router.include_router(hospitals_router)
+api_router.include_router(public_router)
 api_router.include_router(resources_router)
 api_router.include_router(doctors_router)
 api_router.include_router(integrations_router)

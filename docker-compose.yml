@@ -33,10 +33,14 @@ x-platform-env: &platform-env
   OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
   TRIAGE_MODEL_TIMEOUT_SECONDS: ${TRIAGE_MODEL_TIMEOUT_SECONDS:-30}
   SPEECH_URL: ${SPEECH_URL:-http://speech:9000}  # local Whisper speech-to-text
+  TTS_TIMEOUT_SECONDS: ${TTS_TIMEOUT_SECONDS:-30}  # spoken replies (POST /speech/tts -> speech service)
+  TTS_MAX_CHARS: ${TTS_MAX_CHARS:-600}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173}
   LOG_JSON: ${LOG_JSON:-true}
   RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}   # false only for automated browser tests
+  DEMO_SIMULATION_ENABLED: ${DEMO_SIMULATION_ENABLED:-false}   # development only: keep synthetic hospitals live
+  DEMO_SIMULATION_REQUESTS_PER_HOUR: ${DEMO_SIMULATION_REQUESTS_PER_HOUR:-6}
   PRANA_TRUST_PROXY: "true"          # the API sits behind the prana-frontend nginx proxy
 
 services:
@@ -186,11 +190,17 @@ services:
     restart: unless-stopped
 
   # Local speech-to-text (faster-whisper). Audio is transcribed on this server and never stored.
+  # Also speaks Find Care's pre-written replies (MMS-TTS, CC-BY-NC-4.0 weights; see docs/ACCESS_AND_INTAKE.md §7.1).
   speech:
     build: ./speech
     container_name: prana-speech
     environment:
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-auto}       # GPU when docker-compose.gpu.yml is used, else CPU
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-}
+      TTS_ENGINE: ${TTS_ENGINE:-mms}                # mms | none (browser voices only)
+      TTS_LANGUAGES: ${TTS_LANGUAGES:-en,hi,ur,pa}
+      TTS_MAX_CHARS: ${TTS_MAX_CHARS:-600}
     volumes:
       - prana-whisper:/models
     healthcheck:

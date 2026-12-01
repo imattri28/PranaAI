@@ -3,6 +3,7 @@ import { AlertOctagon, Bot, ClipboardList, ShieldCheck, User } from 'lucide-reac
 import type { ReactNode } from 'react';
 import type { Assessment, Urgency } from '@/lib/types';
 import { Badge } from '@/components/ui';
+import { VoiceReply } from './VoiceReply';
 
 export const DURATION_OPTIONS = [
   { value: 'LT_1H', label: 'Less than an hour' },
@@ -54,6 +55,8 @@ export function AssessmentCard({ a, audience = 'patient', className }: { a: Asse
         {a.decision.need && <Badge>{a.decision.need.label}</Badge>}
         <span className="text-xs text-[var(--text-faint)]">Not a diagnosis</span>
       </div>
+
+      {audience === 'patient' && a.reply && <VoiceReply assessmentId={a.id} reply={a.reply} />}
 
       <Section icon={<User className="size-3.5" aria-hidden />} title={audience === 'hospital' ? 'Patient reported' : 'You told us'}
         source={a.reported.input_mode === 'SPEECH' ? `patient · spoken${a.reported.language ? ` (${a.reported.language})` : ''}` : 'patient · typed'}>

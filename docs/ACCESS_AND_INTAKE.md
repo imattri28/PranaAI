@@ -131,11 +131,13 @@ Find Care is the only patient entry point. The top of the page switches between 
    the saved profile (name, year of birth, gender), editable in place and saved to the profile.
 3. **ABHA** — shown with its real status from `GET /patients/me/abha` (see §5). The legacy mock
    `/api/abha/{id}` is never used here.
-4. **Symptoms** — typed, or spoken (§7) in English, Hindi or Urdu, with quick-pick chips, duration, severity
-   (1–10) and optional history, medicines and allergies. The clinical red-flag rules run **on every keystroke in the
-   browser** (and on the English translation of spoken Hindi/Urdu), so emergency guidance never waits for a server.
+4. **Symptoms** — typed (English, Hindi, Urdu, Punjabi, Hinglish), or spoken (§7) in English, Hindi or Urdu, with
+   quick-pick chips, duration, severity (1–10) and optional history, medicines and allergies. The clinical red-flag
+   rules run **on every keystroke in the browser** (and on the English translation of spoken Hindi/Urdu), so
+   emergency guidance never waits for a server.
 5. **Location** — current location (after an explanation) or district.
-6. Submit → `POST /triage/assessments` stores the intake → results with map and road routes (§6).
+6. Submit → `POST /triage/assessments` stores the intake → results with map and road routes (§6), and a short
+   pre-written reply in the patient's language, read aloud after a spoken intake (§7.1).
 
 **Emergency mode** puts the call buttons first, asks for location immediately, makes the description optional,
 searches 150 km for emergency care, and on the results shows the nearest hospitals *by road* first, with a callout
@@ -218,31 +220,156 @@ produced impossible routes. Ranking weights now depend on urgency (`matching/ser
 time weighs most, so a 3-minute hospital is no longer ranked below a 79-minute one because of a specialist.
 
 **Real hospitals.** `import-osm-hospitals` imports hospitals mapped in OpenStreetMap that lie inside a J&K district
-boundary (PostGIS point-in-polygon; 2026-11-29: 337 imported, 144 outside J&K and 19 unnamed skipped). They live in
-`directory_facilities`, separate from platform hospitals (tenants): no portal, no staff, **no availability**. Patients
-see them as "Other hospitals nearby — not connected to Prana AI, call before you go", with road time, phone where
-mapped (few are) and directions. Types are read from names and labelled as such; the same hospital mapped twice is
-shown once. A listing within 250 m of an onboarded real (non-synthetic) hospital is linked to it and no longer shown
-separately. Data © OpenStreetMap contributors, ODbL — keep the attribution. Re-run both commands to refresh.
+boundary (PostGIS point-in-polygon), then applies the verified corrections in `backend/prana/directory/curated_jk.py`
+(`--no-curation` skips them). They live in `directory_facilities`, separate from platform hospitals (tenants): no
+portal, no staff, **no availability**. Patients see them as "Other hospitals nearby — not connected to Prana AI, call
+before you go", with road time, phone where known and directions. A listing within 250 m of an onboarded real
+(non-synthetic) hospital is linked to it and no longer shown separately. Data © OpenStreetMap contributors, ODbL —
+keep the attribution. Re-run both commands to refresh.
+
+- **One listing per facility.** osmium exports a building outline twice (way `w123` and area `a246`); both are the
+  way `w123`. Different elements with the same name within 150 m (a point and an outline) are merged: the extra rows
+  stay inactive with `merged_into_id`, and the kept listing's `osm_refs` lists every element, so each listing traces
+  back to openstreetmap.org. Re-imports are idempotent and keep listing ids (claims stay valid).
+- **Not listed:** unnamed features, vets, parts of a hospital mapped as their own feature ("Casualty", "… Gate
+  Entrance"), anything "under construction" or tagged disused, and phones that cannot be the facility's line (service
+  codes such as 102/108, numbers without an STD code). STD landlines mapped without the leading 0 get it back.
+- **District names.** OSM spells some districts differently ("Bandipore"); without the alias the importer used the
+  much smaller Bandipora *tehsil* and silently dropped Gurez, Sonawari and Hajin.
+- 2026-11-30, `map-data` of 2026-11-29: 337 → 289 active listings (44 outline/area double imports and 5 same-name
+  duplicates merged, 3 non-facilities removed, 3 hidden, 6 Bandipora hospitals and 1 curated listing added); 31
+  listings carry verified details; phones on 29 listings (was 14), websites on 14 (was 9).
+
+### Curating real hospitals (verified details only)
+
+`curated_jk.py` is versioned data (`DATASET_VERSION`), reviewed like code. Rules:
+
+1. **Every value has a source.** Each field is a `Fact(value, source_url, note)` read on that page on `verified_on`.
+   Preferred: the hospital's or medical college's own site; Government of J&K district sites
+   (`<district>.nic.in/public-utility-category/hospitals/`, `ramban.gov.in`); GMC sites. Wikipedia/Wikidata only to
+   corroborate names and coordinates of large institutions; news only for status (opened, moved, not open yet).
+   Directories (Justdial, Practo, Bajaj Finserv Health, myupchar…) are never a source.
+2. **Never guess.** A phone, website or coordinate that cannot be verified is left out. If official sources conflict,
+   use the official one closest to the hospital and write the conflict in `note`. A website that does not load is not
+   shown (say so in `notes`).
+3. **Correct, merge, clear or hide.** `osm=("w…", "n…")` names the OSM elements that are this facility (the first is
+   kept, the rest are merged into it). `clear=(("phone", reason),)` removes an OSM value official sources contradict.
+   `hide=Fact(reason, source)` takes a listing off the map (e.g. AIIMS Awantipora until its OPD opens; a college
+   campus that is not where patients are seen). An entry with no `osm` is a listing of its own (`source = CURATED`)
+   and needs a verified `location` and district code.
+4. **Show provenance.** The API returns `verified` (fields, date, source URLs, `removed`) and Find Care shows
+   "Checked against official sources on …" with links; OSM-derived locations keep "© OpenStreetMap contributors".
+   Nothing here is availability — the listing still says "call before you go".
+
+To add or correct an entry: find the element on openstreetmap.org (or in `map-data/jk-hospitals.geojsonseq`), open the
+official page, add or edit the `Curated(...)` entry with a source for every field, bump `DATASET_VERSION`, run the
+import and check its summary (it lists entries whose OSM elements were not found). Covered so far (2026-11-30): GMC
+Jammu, SMGS, Government Hospitals Gandhi Nagar and Sarwal, ASCOMS, AIIMS Vijaypur, G.B. Pant Cantonment Hospital,
+ESIC Bari Brahmana, SMVD Narayana (Kakryal, Katra), CHC Katra, DH Reasi, GMC Udhampur, Banihal, SKIMS Soura and
+Bemina, SMHS, Lal Ded, G.B. Pant Sonwar, Children Hospital Bemina, Bone & Joint, Chest Disease, Super Speciality and
+Psychiatric hospitals Srinagar, JLNM, MMABM Anantnag, GMC Handwara, DH Pulwama, Shopian, Ganderbal, Bandipora and
+Budgam. Not yet listed because location or name could not be verified: GMC Rajouri, GMC Baramulla, GMC Kathua's
+hospital, GMC Doda's associated hospital (two unverified OSM points), Super Speciality, Psychiatric and Chest Disease
+hospitals Jammu, and the district hospitals of Samba, Poonch, Kishtwar, Ramban and Kathua.
 
 ## 7. Speech input
 
 Recording uses the browser's `MediaRecorder` (Chrome, Edge, Firefox, Safari) and is transcribed by the bundled
-`speech` service (faster-whisper `small`, int8 on CPU; ~2 s for a 7 s clip). For Hindi and Urdu it also returns an
+`speech` service (faster-whisper `small`: on the NVIDIA GPU, int8_float16, when `docker-compose.gpu.yml` is in use,
+otherwise int8 on CPU; it falls back to CPU by itself if the GPU is unusable). For Hindi and Urdu it also returns an
 English translation, shown to the patient and used by the safety rules (which do not cover Urdu script). Audio is
 processed in memory and never stored. If the server cannot transcribe, the browser's own speech recognition is used
 where it exists; otherwise the page says voice is unavailable. The engine choice waits for the server check, so a fast
 tap no longer falls back to the browser engine (the cause of "speech not working" in Brave/Firefox and on networks
 that block Google's speech service). The microphone needs `https` (or `localhost`).
 
+### 7.1 Spoken replies in the patient's language
+
+After a symptom check the patient gets a short reply **in the language they used**, on screen and read aloud
+(`assessment.reply`, `POST /api/v1/speech/tts`). After a *spoken* intake it is read aloud once automatically on the
+results page (never again after a reload); otherwise there is a Listen / Stop button.
+
+**What is said** (`backend/prana/triage/voice_reply.py`, template version `2026.11-draft`): pre-written templates
+only, never model text, built from the decision the safety rules (and the capped model) already made: urgency, type
+of care (`rules.NEEDS`) and the first red flag (`rules.RED_FLAGS`, each message translated). Two to four short
+sentences. Every reply says it is not a diagnosis; every EMERGENCY reply says to call 112 or 108 now. When the rules
+could not read the description (no Latin letters and no trusted English translation: typed Urdu or Punjabi, and
+Devanagari, where only a few phrases are covered) a routine reply gives **no reassurance**; it says instead that the
+automatic check may miss warning signs and names the ones that mean "call 112 or 108 now".
+
+**Which language:** spoken intake uses the language the speech service detected; typed intake is decided from the
+script (Devanagari → Hindi, Perso-Arabic → Urdu, Gurmukhi → Punjabi) and a small romanised-Hindi word list
+("mujhe bukhar hai" → Hindi); anything else gets English.
+
+| Language | Speech input | Reply text | Voice | Status |
+|---|---|---|---|---|
+| English | yes | source text | on-device browser English voice first (MMS English garbles "chest pain"), else server MMS `mms-tts-eng` | supported |
+| Hindi (Devanagari) | yes | translated | server MMS `mms-tts-hin`; browser hi-IN voice as fallback | supported; translation pending review |
+| Urdu (Perso-Arabic, Nastaliq) | yes | translated, shown right-to-left | server MMS `mms-tts-urd-script_arabic`; browser ur voice as fallback | supported; translation pending review |
+| Punjabi (Gurmukhi) | **no**, typed only | translated | server MMS `mms-tts-pan` | supported for typed text; translation pending review. Speech input is not offered: Whisper `small` wrote Punjabi in Devanagari or Latin gibberish in our tests and mistranslated it, and the safety rules read that translation |
+| Kashmiri | no (not in Whisper's language list) | not written | no MMS-TTS voice exists | **planned, needs native-speaker review.** Perso-Arabic text gets the Urdu reply, Devanagari text the Hindi reply; nothing is guessed |
+| Dogri | no (not in Whisper's language list) | not written | an MMS voice exists (`mms-tts-dgo`) | **planned, needs native-speaker review.** Devanagari text gets the Hindi reply |
+| Gojri | no | not written | no MMS-TTS voice | not planned yet; Urdu or Hindi reply by script |
+
+**All non-English templates are drafts and must be reviewed by native-speaking clinicians before a real pilot.**
+The screen says so under each translated reply ("awaiting review by a native-speaking clinician"; API field
+`translation_status`). `tests/test_voice_reply.py` checks that every need and red flag has every translation in the
+right script, the 112/108 and not-a-diagnosis sentences, and the sentence count.
+
+**Voice engine and why.** Meta **MMS-TTS** (VITS, ~36 M parameters per language, 16 kHz, via `transformers` on CPU)
+inside the `speech` service. Its tokenizers read Devanagari, Urdu and Gurmukhi directly (`is_uroman` is false for all
+four models), so no romanisation step is needed. Alternatives checked on 2026-11-30: Piper has a Hindi voice but no
+Urdu or Punjabi voice; AI4Bharat Indic Parler-TTS (Apache-2.0, many Indian languages) has ~0.9 B parameters, too slow
+on this CPU, and the 6 GB GPU is shared with Ollama; Indic-Mio (0.6 B, LLM-based) targets GPUs; Kokoro-82M has no
+Urdu voice.
+
+* **Licence: the MMS-TTS weights are CC-BY-NC-4.0 (non-commercial).** Acceptable for this pilot/demo only. Before any
+  commercial use, swap the engine: implement `languages`, `status()` and `synthesize()` (see `MmsEngine` in
+  `speech/tts.py`) for another engine and select it with `TTS_ENGINE`; the API and the frontend do not change.
+  `TTS_ENGINE=none` turns the server voice off (browser voices only; with no matching browser voice the button is
+  hidden).
+* Numbers are read digit by digit in words ("112" → "एक एक दो"), because the models were trained on text without
+  numerals. Punctuation becomes pauses (each clause is synthesised separately).
+* Audio is cached per clause in memory (clauses such as "call 112 or 108" and "this is not a diagnosis" repeat in
+  every reply), so usually only the first sentence of a new reply is synthesised. Nothing is written to disk.
+* The models (4 × ~139 MB) download once into the `prana-whisper` volume, next to Whisper, and load in ~1.5 s per
+  language on later starts. Per-language state: `GET /api/v1/speech/status` → `tts.languages`.
+
+**Measured (2026-11-30, RTX 3050 laptop, Docker Desktop on WSL2):**
+
+| | Result |
+|---|---|
+| TTS, new reply, nothing cached | 4.8–5.5 s for 13–18 s of audio (en/hi/ur/pa alike); a 37 s Hindi reply took 7.7 s |
+| TTS, reply sharing clauses with earlier ones | 2.6 s (English emergency reply, 3 of 4 clauses new) |
+| TTS, cached reply, through the API | 0.03–0.08 s |
+| Browser: tap Listen → audio playing (cached / first fetch) | ~0.3 s / ~1 s |
+| Spoken intake → results page → reply playing by itself | ~2 s after the results page opened |
+| WAV size | 16 kHz mono 16-bit, ~32 KB per second (a 13 s reply is ~400 KB) |
+| Intelligibility (MMS audio transcribed back with Whisper `small`) | Hindi, Urdu and Punjabi largely recoverable; English MMS weak on key words ("chest pain" → "caste pen"), hence the on-device English voice first. A listening check by native speakers is still needed |
+
+Settings: `TTS_ENGINE` (mms | none), `TTS_LANGUAGES` (default `en,hi,ur,pa`), `TTS_MAX_CHARS` (600),
+`TTS_TIMEOUT_SECONDS` (30). `POST /speech/tts` is limited to 120 requests per user per hour.
+
 ## 8. Local AI services
 
 | Service | Model | Size | Where |
 |---|---|---|---|
 | `ollama` | `qwen2.5:3b` (pulled on first start) | 1.9 GB | GPU with `docker-compose.gpu.yml` (set `COMPOSE_FILE`), else CPU (~5–10× slower) |
-| `speech` | faster-whisper `small` (downloaded on first start) | ~480 MB | CPU |
+| `speech` | faster-whisper `small` (speech-to-text) | ~480 MB | GPU (int8_float16) with `docker-compose.gpu.yml`, else CPU (int8); automatic fallback |
+| `speech` | MMS-TTS en / hi / ur / pa (spoken replies) | 4 × 139 MB | CPU (see below) |
 
-Both start with `docker compose up -d`. The first request after a restart loads the model (~15 s).
+All start with `docker compose up -d`. Models are downloaded once into named volumes (`prana-ollama`,
+`prana-whisper`) and survive restarts and image rebuilds. Never use `docker compose down -v`: it deletes them.
+
+**GPU (measured 2026-11-30, RTX 3050 Laptop, 6 GB):** Ollama with qwen2.5:3b loaded uses ~2.6 GB; Whisper `small` on
+the GPU adds ~0.5 GB (total ~3.1 GB of 6 GB). Moving Whisper to the GPU also cut the speech container's RAM from
+2.3 GB to 1.4 GB. Transcription plus English translation of the same 13–31 s clips, CPU int8 → GPU int8_float16,
+average: English 3.2 → 1.0 s, Hindi 9.7 → 4.7 s, Urdu 11.8 → 2.3 s. Text-to-speech stays on CPU: a CUDA build of
+PyTorch would add ~3 GB to the image and 0.5–1 GB of VRAM for a 36 M-parameter model that, with the clause cache,
+answers in a few seconds or less. The image carries only the CUDA 12 cuBLAS library that CTranslate2 loads
+(`nvidia-cublas-cu12`; CTranslate2 4.9 does not use cuDNN). A one-second warm-up at start-up checks the GPU path; if
+it fails, the log says so and Whisper runs on CPU (`GET /api/v1/speech/status` → `device`). With VRAM to spare,
+`WHISPER_MODEL=medium` should transcribe Hindi, Urdu and Punjabi better; it has not been evaluated here.
 
 The previous standalone emergency web app (role switcher, ER staff sign-in, ER dashboard, clinic desk, ambulance
 tracker) is no longer mounted. Its backend (`/api/*`) still runs unchanged; see `LEGACY_EMERGENCY_SPEC.md`.

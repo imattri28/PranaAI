@@ -80,6 +80,13 @@ export function PublicLayout() {
 }
 
 export function SiteFooter() {
+  // One discreet line while connected-hospital figures are synthetic (development and pilot environments).
+  const sample = useQuery({
+    queryKey: ['hospitals', 'directory', 'count'],
+    queryFn: () => get<{ total: number; items: { is_synthetic?: boolean }[] }>('/hospitals?limit=1'),
+    staleTime: 10 * 60_000,
+  });
+  const simulated = Boolean(sample.data?.items[0]?.is_synthetic);
   return (
     <footer className="border-t border-[var(--border)] bg-[var(--bg-card)]">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -93,6 +100,7 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-[var(--border)] px-4 py-4 text-center text-xs text-[var(--text-faint)]">
         Prana AI provides decision support only and does not diagnose. Availability is reported by hospitals and is not a booking.
+        {simulated && <span className="block pt-1">Connected-hospital figures on this instance are simulated sample data; listed OpenStreetMap hospitals are real.</span>}
       </div>
     </footer>
   );

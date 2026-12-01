@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { DEMO_GMC, DEMO_PASSWORD } from './support';
+import { DEMO_GMC, DEMO_PASSWORD, DEMO_PLATFORM_ADMIN } from './support';
 
 test('platform operator is refused on Hospital & authority sign-in', async ({ page }) => {
   await page.goto('/sign-in');
-  await page.fill('#email', 'ops@demo.prana.example');
+  await page.fill('#email', DEMO_PLATFORM_ADMIN);
   await page.fill('#password', DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Platform operator accounts use the separate platform administration sign-in.')).toBeVisible();
@@ -11,7 +11,7 @@ test('platform operator is refused on Hospital & authority sign-in', async ({ pa
 
 test('platform operator without an authenticator is sent to enrol MFA', async ({ page }) => {
   await page.goto('/platform-admin/login');
-  await page.fill('#email', 'ops@demo.prana.example');
+  await page.fill('#email', DEMO_PLATFORM_ADMIN);
   await page.fill('#password', DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/account\/security/);

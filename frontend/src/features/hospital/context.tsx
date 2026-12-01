@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Building2 } from 'lucide-react';
 import { useMyHospitals } from '@/lib/hooks';
 import type { Hospital, Role } from '@/lib/types';
-import { DemoBadge, EmptyState, ErrorState, FullPageSpinner, Badge } from '@/components/ui';
+import { EmptyState, ErrorState, FullPageSpinner, Badge } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { HOSPITAL_NAV, PortalLayout } from '@/app/layouts';
 
@@ -57,7 +57,6 @@ export function HospitalSwitcher() {
         </select>
       ) : <span className="truncate text-sm font-semibold text-[var(--text-main)]">{hospital.name}</span>}
       {hospital.verification_status !== 'VERIFIED' && <Badge tone="warning">{hospital.verification_status.replace('_', ' ').toLowerCase()}</Badge>}
-      <DemoBadge show={hospital.is_synthetic} />
     </div>
   );
 }

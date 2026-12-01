@@ -42,7 +42,7 @@ cp .env.example .env                      # defaults work for local development
 sh scripts/prepare_maps.sh                # once: J&K road graph, offline map, OpenStreetMap hospitals (~5 min)
 docker compose up -d --build              # postgres, redis, api, worker, web, osrm, ollama, speech
 docker compose exec prana-backend python -m prana.cli import-osm-hospitals   # real J&K hospitals (listing only)
-docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYNTHETIC demo data
+docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYNTHETIC network (--fresh to rebuild)
 ```
 
 | URL | What |
@@ -55,11 +55,16 @@ docker compose exec prana-backend python -m prana.cli seed-demo   # optional SYN
 | http://localhost:3000/platform-admin/login | Platform operators only (not linked publicly) |
 
 Demo accounts (synthetic, development only; password `Prana-Demo-2026!` unless `PRANA_DEMO_PASSWORD` is set):
-`ops@demo.prana.example` (platform admin) · `state@demo.prana.example` (state authority) ·
-`district.jammu@demo.prana.example` (district authority) · `admin1…10@demo.prana.example` (hospital admins) ·
-`staff1…10@demo.prana.example` (hospital staff). `ops@` signs in at `/platform-admin/login` and must enrol an
-authenticator first; everyone else uses `/sign-in`. Patients sign in with any Indian mobile number; without an
-SMS gateway the code is written to the API log, or shown on screen with `OTP_DEV_ECHO=true` (development only).
+`ops@prana.example` (platform admin) · `state@prana.example` (state authority) ·
+`jammu.district@prana.example` / `srinagar.district@prana.example` (district authorities) · `<key>@prana.example`
+(hospital admin) and `<key>.desk@prana.example` (hospital staff) for every hospital in
+`backend/prana/demo/catalogue.py`, e.g. `tims@prana.example` (Tawi Institute of Medical Sciences, Jammu) and
+`cims@prana.example` (Chinar Institute of Medical Sciences, Srinagar). `ops@` signs in at `/platform-admin/login` and
+must enrol an authenticator first; everyone else uses `/sign-in`. Patients sign in with any Indian mobile number or
+email; without a gateway the code is written to the API log, or shown on screen with `OTP_DEV_ECHO=true`
+(development only). The seeded network is fictional (53 hospitals at real J&K towns, 835 doctors, 8 days of history)
+and stays live with `DEMO_SIMULATION_ENABLED=true`; rebuild it with `scripts/demo-reset.ps1` (see
+[docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)).
 Create a real operator with `python -m prana.cli create-admin` ([docs/ACCESS_AND_INTAKE.md](docs/ACCESS_AND_INTAKE.md)).
 
 ## Local development without Docker for the app

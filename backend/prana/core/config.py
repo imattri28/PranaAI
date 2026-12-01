@@ -98,6 +98,10 @@ class Settings(BaseSettings):
     speech_url: str | None = Field(None, alias="SPEECH_URL")
     speech_timeout_seconds: float = Field(60.0, alias="SPEECH_TIMEOUT_SECONDS")
 
+    # --- Spoken replies: POST /speech/tts proxies to the same `speech` service (docs/ACCESS_AND_INTAKE.md §7.1) ---
+    tts_timeout_seconds: float = Field(30.0, alias="TTS_TIMEOUT_SECONDS")
+    tts_max_chars: int = Field(600, alias="TTS_MAX_CHARS", ge=50, le=2000)  # replies are 2-4 short sentences
+
     # --- Patient sign-in with Google (OAuth 2.0 / OpenID Connect). Empty = the button is hidden. ---
     google_oauth_client_id: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_ID")
     google_oauth_client_secret: str | None = Field(None, alias="GOOGLE_OAUTH_CLIENT_SECRET")
@@ -111,6 +115,9 @@ class Settings(BaseSettings):
     bed_hold_minutes: int = Field(60, alias="BED_HOLD_MINUTES")
     default_freshness_minutes: int = Field(60, alias="DEFAULT_FRESHNESS_MINUTES")
     referral_expiry_minutes: int = Field(120, alias="REFERRAL_EXPIRY_MINUTES")
+    # --- synthetic network simulator (development only; ignored in staging/production) ---
+    demo_simulation_enabled: bool = Field(False, alias="DEMO_SIMULATION_ENABLED")
+    demo_simulation_requests_per_hour: float = Field(6.0, alias="DEMO_SIMULATION_REQUESTS_PER_HOUR")
     discovery_max_radius_km: float = 300.0
     csv_max_bytes: int = 2 * 1024 * 1024
     csv_max_rows: int = 5000

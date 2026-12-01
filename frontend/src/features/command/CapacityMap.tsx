@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LocateFixed, RefreshCw } from 'lucide-react';
-import { Alert, Button, Card, CardHeader, Checkbox, DemoBadge, EmptyState, ErrorState, Field, PageHeader, Select, Table } from '@/components/ui';
+import { Alert, Button, Card, CardHeader, Checkbox, EmptyState, ErrorState, Field, PageHeader, Select, Table } from '@/components/ui';
 import { useCatalogue, useDocumentTitle } from '@/lib/hooks';
 import { humanize } from '@/lib/format';
 import { useAllowedDistrictOverviews, useAnalyticsLive } from './_parts/data';
@@ -170,7 +170,7 @@ export default function CapacityMap() {
                 <tbody>
                   {[...visible].sort((a, b) => LEGEND_ORDER.indexOf(a.state) - LEGEND_ORDER.indexOf(b.state) || a.name.localeCompare(b.name)).map((h) => (
                     <tr key={h.hospital_id}>
-                      <td><div className="flex flex-wrap items-center gap-1.5 font-medium">{h.name}<DemoBadge show={h.is_synthetic} /></div><div className="text-xs text-[var(--text-faint)]">{humanize(h.hospital_type)}</div></td>
+                      <td><div className="flex flex-wrap items-center gap-1.5 font-medium">{h.name}</div><div className="text-xs text-[var(--text-faint)]">{humanize(h.hospital_type)}</div></td>
                       <td className="text-[var(--text-muted)]">{h.district_name}</td>
                       <td><ReportingChip state={h.state} /></td>
                       <td className="whitespace-nowrap text-xs">{h.verification_status === 'VERIFIED' ? formatAge(h.last_report_minutes_ago) : 'Not tracked'}</td>
@@ -202,7 +202,7 @@ function popupContent(h: MapRow, names: Map<string, string>, focus: string, open
   };
   const root = el('div', undefined, 'font: 13px/1.45 Inter, system-ui, sans-serif; color: #0f172a;');
   root.appendChild(el('div', h.name, 'font-weight:600; font-size:14px; margin-bottom:2px;'));
-  root.appendChild(el('div', `${h.district_name} · ${humanize(h.hospital_type)}${h.is_synthetic ? ' · Demo data' : ''}`, 'color:#64748b; font-size:12px; margin-bottom:6px;'));
+  root.appendChild(el('div', `${h.district_name} · ${humanize(h.hospital_type)}`, 'color:#64748b; font-size:12px; margin-bottom:6px;'));
   root.appendChild(el('div', `Status: ${REPORTING_META[h.state].label}`, 'font-weight:600;'));
   if (h.verification_status === 'VERIFIED') {
     root.appendChild(el('div', `Last report: ${formatAge(h.last_report_minutes_ago)}`));

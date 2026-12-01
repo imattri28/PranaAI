@@ -2,8 +2,10 @@ import { expect, type APIRequestContext, type BrowserContext, type Page } from '
 
 export const API = '/api/v1';
 export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD ?? 'Prana-Demo-2026!';
-/** Seeded by `prana.cli seed-demo`: demo hospital N is administered by adminN@demo.prana.example. */
-export const DEMO_GMC = { name: 'Demo Government Medical College, Jammu', admin: 'admin1@demo.prana.example' };
+/** Seeded by `prana.cli seed-demo` (prana/demo/catalogue.py): each hospital's admin is <key>@prana.example. */
+export const DEMO_GMC = { name: 'Tawi Institute of Medical Sciences', admin: 'tims@prana.example' };
+export const DEMO_OTHER_JAMMU = 'Trikuta Heart & Vascular Institute';
+export const DEMO_PLATFORM_ADMIN = 'ops@prana.example';
 
 export function randomPhone(prefix = '9') {
   return prefix + String(Math.floor(Math.random() * 1e9)).padStart(9, '0');

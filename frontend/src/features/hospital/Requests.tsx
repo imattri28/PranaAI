@@ -305,10 +305,13 @@ export default function Requests() {
   const [ackErrors, setAckErrors] = useState<Record<string, string>>({});
 
   const openQ = useOpenReferrals(hospital.id, 30_000);
-  const status = tab === 'HOLDS' ? 'CONFIRMED' : tab;
+  // The Open tab uses useOpenReferrals (key 'OPEN'). This query must never share that key: two observers with
+  // different query functions on one key made a refetch call `?status=OPEN`, which the API rejects (422).
+  const status = tab === 'OPEN' ? null : tab === 'HOLDS' ? 'CONFIRMED' : tab;
   const closedQ = useQuery({
-    queryKey: hk.referrals(hospital.id, status), enabled: tab !== 'OPEN', refetchInterval: 30_000,
-    queryFn: () => get<{ items: Referral[]; total: number }>(`/hospitals/${hospital.id}/referrals${qs({ status, limit: 200 })}`),
+    queryKey: hk.referrals(hospital.id, status ?? 'CLOSED_TABS_IDLE'), enabled: status !== null, refetchInterval: 30_000,
+    queryFn: () => status ? get<{ items: Referral[]; total: number }>(`/hospitals/${hospital.id}/referrals${qs({ status, limit: 200 })}`)
+      : Promise.resolve({ items: [] as Referral[], total: 0 }),
   });
   useLiveInvalidation(['referral.updated'], [k(hk.referrals(hospital.id))]);
   const q = tab === 'OPEN' ? openQ : closedQ;

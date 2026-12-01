@@ -68,6 +68,7 @@ Rate limits use a fixed window (`core/ratelimit.py`). Counters are kept in Redis
 | `POST /auth/invite/accept` | client IP | 10 per 5 min |
 | `POST /hospital-registrations` | client IP | 5 per hour |
 | `POST /discover` | client IP | 60 per minute |
+| `GET /public/overview` | client IP | 120 per minute |
 | `POST /referrals` | user | 10 per hour |
 | `POST /integrations/resource-events` | integration client | 600 per minute |
 
@@ -211,6 +212,7 @@ Passwords must be 10–128 characters and mix at least three classes: lower case
 | GET | `/catalogue` | public | `districts[]`, `resource_types[]` (`code, name, category, default_freshness_minutes, is_critical`), `specialties[]`, `service_types[]` |
 | GET | `/hospitals` | public | Verified directory. Query `q, district (code), hospital_type, limit, offset` → page of `HospitalPublic` |
 | GET | `/hospitals/{hospital_id}` | public (verified) / members and platform admin | `HospitalPublic`. Members get `HospitalAdminView` (`registration_number, hfr_id, verified_at, is_active, created_at`) |
+| GET | `/public/overview` | public | Home-page summary of the network (see below). `Cache-Control: public, max-age=15` |
 | PATCH | `/hospitals/{hospital_id}` | tenant:`hospital.profile.manage` | Partial profile: `name, address_line, city, pincode, location, phone, emergency_phone, email, website, is_24x7, operating_hours` |
 | POST | `/hospital-registrations` | public | Body `{hospital: HospitalCreate, applicant{full_name, email, phone, designation}, declaration: true}` → `{hospital_id, code, verification_status: PENDING}` |
 | GET | `/my/hospitals` | user | Hospitals where the caller holds a role, each with `my_role` |
@@ -228,6 +230,20 @@ Passwords must be 10–128 characters and mix at least three classes: lower case
 | DELETE | `/hospitals/{hospital_id}/staff/{assignment_id}` | tenant:`hospital.staff.manage` | 204. Returns `SELF_REMOVAL` or `LAST_ADMIN` when the removal is not allowed |
 
 Verification transitions: PENDING → UNDER_REVIEW / VERIFIED / REJECTED; UNDER_REVIEW → VERIFIED / REJECTED; VERIFIED → SUSPENDED; SUSPENDED → VERIFIED / REJECTED; REJECTED → UNDER_REVIEW.
+
+**`GET /public/overview`** (`public/service.py`) feeds the home page's map, statistics and "Live from hospitals" feed in one read. It holds no patient data and covers only VERIFIED, active hospitals. Publication settings apply as on every other public path:
+* a `status_only` hospital contributes status and freshness, never counts, and is left out of the ICU total;
+* equipment is omitted when a hospital hides it.
+
+| Field | Content |
+|---|---|
+| `generated_at` | Server time of the read |
+| `counts` | `connected_hospitals, districts_covered, districts_total, osm_listed` (active OpenStreetMap listings, including those now linked to a connected hospital) |
+| `icu_beds` | `available` (sum over hospitals with a current ICU report that publish counts; `null` when none do), `hospitals_reporting, hospitals_status_only, hospitals_not_current` (STALE or UNKNOWN), `latest_report_at` |
+| `hospitals[]` | `id, name, hospital_type, district, district_code, lat, lon, last_updated` (newest report of any resource, or `null`), `is_synthetic` |
+| `listings[]` | `[lat, lon]` pairs for OpenStreetMap listings not linked to a connected hospital. No names: those come from `/discover` |
+| `updates[]` | The 8 most recent resource reports: `hospital{id, name, district}, resource_code, name, category, status, available` (`null` when `counts_hidden`), `counts_hidden, reported_at, source, age_minutes, freshness_threshold_minutes` |
+| `attribution`, `disclaimer` | `© OpenStreetMap contributors`, and the hospital-reported / not-a-booking notice |
 
 ### 4.3 Resources (availability)
 
@@ -349,7 +365,10 @@ If any row fails while being applied, the entire commit is rolled back. The resp
 | GET / PATCH | `/patients/me` | `patient.self` | Profile `full_name, year_of_birth, gender, preferred_language` (en/hi/ur), `home_district_code`, `emergency_contact_phone` |
 | GET | `/patients/me/abha` | `patient.self` | `{available, mode, reason}`: whether ABHA linking is possible (it is not until an ABDM connector is configured and sandbox-tested) |
 | GET | `/triage/status` | public | `{provider, model, model_configured, ruleset_version, clinical_review_status}` (no secrets) |
-| POST | `/triage/assessments` | `patient.self` | Body `symptoms_text, input_mode` (TEXT/SPEECH), `language?, duration?` (LT_1H…GT_1M), `severity?` (1–10), `age_years?, medical_history?, medications?, allergies?` → `{id, reported, rules{red_flags[]}, model{provider, name, status, extraction?, error?}, decision{urgency, basis[], need}}`. Rules first; a model may raise but never lower urgency. 30 per hour |
+| POST | `/triage/assessments` | `patient.self` | Body `symptoms_text, input_mode` (TEXT/SPEECH), `language?, duration?` (LT_1H…GT_1M), `severity?` (1–10), `age_years?, medical_history?, medications?, allergies?` → `{id, reported, rules{red_flags[]}, model{provider, name, status, extraction?, error?}, decision{urgency, basis[], need}, reply{language, text, source, template_version, translation_status}}`. Rules first; a model may raise but never lower urgency. `reply` is a pre-written template (never model text) in the patient's language (en/hi/ur/pa; spoken: the language the speech service detected, typed: from the script), always says it is not a diagnosis and, for EMERGENCY, to call 112 or 108; see ACCESS_AND_INTAKE §7.1. 30 per hour |
+| GET | `/speech/status` | public | `{available, model, device, reason, tts{available, engine, license, languages{en,hi,ur,pa: ready/loading/not_loaded/error}}}`. `available` is speech-to-text |
+| POST | `/speech/transcribe` | user | Raw audio body (`audio/webm`, `ogg`, `wav`, `mp4`, `mpeg`, `aac`; ≤ 3 MB), query `language?` (en/hi/ur) → `{text, text_en, language, duration_seconds, engine}`. Audio is not stored. 40 per hour |
+| POST | `/speech/tts` | user | Body `{text, language}` (en/hi/ur/pa; text ≤ `TTS_MAX_CHARS`, default 600) → `audio/wav` (16 kHz mono). For reading `reply.text` aloud; nothing is stored. `503 TTS_LOADING` while that language's voice loads, `503 TTS_UNAVAILABLE` when the service is off (clients then use the browser's voice). 120 per hour |
 | GET | `/triage/assessments/{id}` | `patient.self` (owner) | The stored assessment |
 | GET | `/patients/me/consents` | `patient.self` | Active consents: `id, purpose, policy_version, granted_at, recipient_hospital_id` |
 | POST | `/patients/me/consents` | `patient.self` | Body `purpose` (LOCATION_FOR_SEARCH or SMS_NOTIFICATIONS) |

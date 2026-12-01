@@ -198,6 +198,19 @@ export interface Assessment {
     need: { code: string; label: string; specialty: string | null; services: string[]; resources: string[] } | null;
   };
   disclaimer: string;
+  /** Short pre-written reply in the patient's language (never model text); can be read aloud. */
+  reply?: AssessmentReply;
+}
+
+export type ReplyLanguage = 'en' | 'hi' | 'ur' | 'pa';
+
+export interface AssessmentReply {
+  language: ReplyLanguage;
+  text: string;
+  source: 'template';
+  template_version: string;
+  /** Non-English templates are drafts until a native-speaking clinician reviews them. */
+  translation_status: 'SOURCE' | 'PENDING_NATIVE_REVIEW';
 }
 
 export interface MatchResult {
@@ -232,10 +245,12 @@ export interface DirectoryFacility {
   id: string;
   name: string;
   facility_type: string;
-  ownership: 'PUBLIC' | 'PRIVATE' | null;
+  ownership: 'PUBLIC' | 'PRIVATE' | 'TRUST' | null;
   district: string;
   address: string | null;
   phone: string | null;
+  /** Only ever set from a verified official source. */
+  emergency_phone?: string | null;
   website: string | null;
   emergency: boolean | null;
   location: { lat: number; lon: number };
@@ -246,6 +261,17 @@ export interface DirectoryFacility {
   source: string;
   source_ref: string;
   attribution: string;
+  /** Which details were checked against official sources (null: OpenStreetMap data only). */
+  verified?: DirectoryVerification | null;
+}
+
+export interface DirectoryVerification {
+  fields: string[];
+  verified_on: string;
+  dataset: string;
+  sources: { url: string; fields: string[] }[];
+  /** OpenStreetMap values removed because official sources did not confirm them. */
+  removed: string[];
 }
 
 export interface Ruleset {
