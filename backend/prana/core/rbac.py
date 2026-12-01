@@ -41,6 +41,7 @@ class Perm(StrEnum):
     INTEGRATIONS_MANAGE = "integrations.manage"
     IMPORTS_RUN = "imports.run"
     REFERRALS_RESPOND = "referrals.respond"
+    APPOINTMENTS_MANAGE = "appointments.manage"
     ANALYTICS_HOSPITAL = "analytics.hospital"
     # authorities
     ANALYTICS_DISTRICT = "analytics.district"
@@ -55,7 +56,7 @@ class Perm(StrEnum):
 
 _HOSPITAL_STAFF = {
     Perm.HOSPITAL_VIEW, Perm.RESOURCES_UPDATE, Perm.SCHEDULES_CONFIRM,
-    Perm.REFERRALS_RESPOND, Perm.ANALYTICS_HOSPITAL,
+    Perm.REFERRALS_RESPOND, Perm.APPOINTMENTS_MANAGE, Perm.ANALYTICS_HOSPITAL,
 }
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {

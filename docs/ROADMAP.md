@@ -46,6 +46,13 @@ Still open: OPD booking, patient records, family circle and low-bandwidth SMS/US
 publishing controls; real SMS (MSG91 + DLT); ABDM sandbox; few OpenStreetMap hospitals have phone numbers — a
 verified directory (e.g. NHA Health Facility Registry, once integrated) should replace or enrich it.
 
+### Update (2026-11-30, browser tests, claims, OPD)
+
+Done: Playwright suite (21 tests) run in CI against the Compose stack; hospitals can claim their OpenStreetMap
+listing; per-hospital publication controls enforced server-side; OPD visit requests with tokens; My records;
+family contacts with patient-initiated SMS. Still open: low-bandwidth SMS/USSD (needs gateway + short code),
+real SMS/email credentials, ABDM sandbox, clinical sign-off of the red-flag rules, HTTPS deployment.
+
 Next engineering priorities: browser end-to-end tests (Playwright) for the main journeys, Hindi localisation,
 retention jobs (DATABASE.md §5) after legal review, migrating the remaining legacy `/api/*` endpoints.
 

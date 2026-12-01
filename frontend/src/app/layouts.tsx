@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity, Bell, Building2, Eye, CalendarClock, ClipboardList, Cpu, FileClock, Gauge, HeartPulse, History, Inbox,
+  Activity, Bell, Building2, CalendarDays, Eye, FolderHeart, CalendarClock, ClipboardList, Cpu, FileClock, Gauge, HeartPulse, History, Inbox,
   KeyRound, LayoutDashboard, LogOut, Map, Menu, Phone, PlugZap, Search, Settings, Shield, Stethoscope, User, Users, X,
 } from 'lucide-react';
 import { signInPathFor, useAuth } from '@/lib/auth';
@@ -117,6 +117,7 @@ export function CareLayout() {
   const tabs = [
     { to: '/care', label: 'Find care', Icon: Search, end: true },
     { to: '/care/referrals', label: 'Requests', Icon: ClipboardList },
+    { to: '/care/records', label: 'Records', Icon: FolderHeart },
     { to: '/care/notifications', label: 'Alerts', Icon: Bell, badge: unread.data?.unread },
     { to: user ? '/care/profile' : '/care/login', label: user ? 'Profile' : 'Sign in', Icon: User },
   ];
@@ -138,7 +139,7 @@ export function CareLayout() {
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6"><Outlet /></main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[var(--border)] bg-[var(--bg-card)] md:hidden" aria-label="Patient tabs">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--bg-card)] md:hidden" aria-label="Patient tabs">
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => clsx('relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
             isActive ? 'text-[var(--primary)]' : 'text-[var(--text-faint)]')}>
@@ -162,6 +163,7 @@ export const HOSPITAL_NAV: NavItem[] = [
   { to: '/hospital/doctors', label: 'Doctors', Icon: Users },
   { to: '/hospital/schedules', label: 'Duty schedules', Icon: CalendarClock },
   { to: '/hospital/requests', label: 'Patient requests', Icon: Inbox },
+  { to: '/hospital/appointments', label: 'OPD visits', Icon: CalendarDays },
   { to: '/hospital/integrations', label: 'Integrations', Icon: PlugZap, adminOnly: true },
   { to: '/hospital/history', label: 'Update history', Icon: History },
   { to: '/hospital/analytics', label: 'Analytics', Icon: Gauge },

@@ -98,6 +98,7 @@ class ReferralIn(BaseModel):
     bed_hold_requested: bool = Field(False, description="Ask the hospital to hold a bed (only staff can place it)")
     client_request_id: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]{8,64}$",
                                           description="Idempotency key: retries return the original request")
+    notify_family: bool = Field(False, description="SMS the patient's family contacts (urgent/emergency only)")
 
 
 @router.post("/referrals", status_code=201, summary="Ask a hospital to confirm it can receive you")
@@ -117,8 +118,17 @@ def create(body: ReferralIn, principal: Patient, db: DB):
         data["required_services"] = sorted(set(data["required_services"]) | set(need.services))
     if body.contact_phone:
         data["contact_phone"] = normalise_phone(body.contact_phone)
-    r = service.submit(db, principal, data)
-    return service.serialise(db, r, for_hospital=False)
+    r, created = service.submit_tracked(db, principal, data)
+    out = service.serialise(db, r, for_hospital=False)
+    # Only for a newly created request: an idempotent retry must not text the family twice.
+    if body.notify_family and created and r.urgency in ("URGENT", "EMERGENCY"):
+        from ..appointments import service as appointments
+        from ..hospitals.models import Hospital
+
+        out["family_notified"] = appointments.notify_family(db, principal, hospital=db.get(Hospital, r.hospital_id),
+                                                            reference=r.reference, urgency=r.urgency)
+        db.commit()
+    return out
 
 
 @router.get("/referrals/mine")

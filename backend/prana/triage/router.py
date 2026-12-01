@@ -44,6 +44,17 @@ def create(body: AssessmentIn, principal: Patient, db: DB):
     return service.serialise(a, model_error=err)
 
 
+@router.get("/triage/assessments", summary="The patient's own symptom checks (most recent first)")
+def list_mine(principal: Patient, db: DB):
+    from sqlalchemy import select
+
+    from .models import SymptomAssessment
+
+    rows = db.execute(select(SymptomAssessment).where(SymptomAssessment.patient_user_id == principal.user_id)
+                      .order_by(SymptomAssessment.created_at.desc()).limit(50)).scalars()
+    return {"items": [service.serialise(a) for a in rows]}
+
+
 @router.get("/triage/assessments/{assessment_id}")
 def get_one(assessment_id: uuid.UUID, principal: Patient, db: DB):
     return service.serialise(service.get_own(db, principal, assessment_id))

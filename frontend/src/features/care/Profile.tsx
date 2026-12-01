@@ -1,3 +1,4 @@
+import { FamilyContacts } from './_parts/FamilyContacts';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -165,6 +166,8 @@ export default function ProfilePage() {
           <Button variant="ghost" onClick={() => setConfirmEverywhere(true)}>Sign out on all devices</Button>
         </div>
       </Card>
+
+      <FamilyContacts />
 
       <Dialog open={confirmEverywhere} onClose={() => setConfirmEverywhere(false)} title="Sign out on all devices?"
         footer={<>

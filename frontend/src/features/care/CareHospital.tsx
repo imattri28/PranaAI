@@ -16,6 +16,8 @@ import { AvailabilitySection, HospitalHeader, RosterSection, ServicesSection, us
 import { useRuleset } from './_parts/ruleset';
 import { AssessmentCard } from './_parts/AssessmentCard';
 import { ResultsMap } from './_parts/ResultsMap';
+import { BookVisitCard } from './_parts/BookVisitCard';
+import { useFamily } from './_parts/FamilyContacts';
 
 const URGENCY_RANK: Record<Urgency, number> = { ROUTINE: 0, URGENT: 1, EMERGENCY: 2 };
 
@@ -31,6 +33,7 @@ const schema = z.object({
   note: z.string().max(1000, 'Please keep the note under 1000 characters'),
   contact_phone: z.string().refine((v) => !v.trim() || normaliseIndianMobile(v) !== null, 'Enter a 10-digit Indian mobile number'),
   bed_hold: z.boolean(),
+  notify_family: z.boolean(),
   consent: z.boolean().refine((v) => v, 'You must agree to share these details for the hospital to see your request'),
 });
 type FormValues = z.infer<typeof schema>;
@@ -85,6 +88,7 @@ export default function CareHospital() {
           assessmentId={params.get('assessment')} initialUrgency={params.get('urgency')} />
       </div>
       <ServicesSection services={h.services} />
+      <BookVisitCard hospitalId={h.id} hospitalName={h.name} />
       <RosterSection hospitalId={h.id} />
     </div>
   );
@@ -106,12 +110,13 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
     queryFn: () => get<Assessment>(`/triage/assessments/${assessmentId}`),
   });
   const minUrgency: Urgency = assessment.data?.decision.urgency ?? 'ROUTINE';
+  const family = useFamily();
 
   const { register, handleSubmit, watch, setValue, setError, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       need: initialNeed, urgency: initialUrgency === 'EMERGENCY' || initialUrgency === 'URGENT' ? initialUrgency : 'ROUTINE',
-      note: '', contact_phone: '', bed_hold: initialUrgency === 'EMERGENCY', consent: false,
+      note: '', contact_phone: '', bed_hold: initialUrgency === 'EMERGENCY', notify_family: false, consent: false,
     },
   });
   const need = watch('need');
@@ -139,6 +144,7 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
       share_consent: v.consent,
       assessment_id: assessmentId && assessment.data ? assessmentId : null,
       bed_hold_requested: v.bed_hold,
+      notify_family: v.notify_family && v.urgency !== 'ROUTINE',
       client_request_id: requestId.current,
     }),
     onSuccess: (r) => {
@@ -217,6 +223,18 @@ function RequestCard({ hospitalId, hospitalName, initialNeed, assessmentId, init
             {assessment.isPending ? <Spinner label="Loading your symptom summary" />
               : assessment.isError ? <Alert tone="warning">We could not load your symptom summary, so it will not be attached. You can describe the problem in the note.</Alert>
                 : <AssessmentCard a={assessment.data} audience="hospital" />}
+          </div>
+        )}
+        {urgency !== 'ROUTINE' && (
+          <div className="rounded-[var(--radius-sm)] border border-[var(--border)] p-3">
+            {family.data && family.data.items.length > 0 ? (
+              <>
+                <Checkbox {...register('notify_family')} label={<><strong>Text my family contacts</strong> ({family.data.items.map((c) => c.name).join(', ')})</>} />
+                <p className="mt-1 pl-6 text-xs text-[var(--text-muted)]">They get the hospital name, its phone number and your request reference by SMS.</p>
+              </>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">Want your family told when you send an urgent request? Add them under <Link to="/care/profile" className="underline">Profile → Family contacts</Link>.</p>
+            )}
           </div>
         )}
         <div className="rounded-[var(--radius-sm)] border border-[var(--border)] p-3">
